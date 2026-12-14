@@ -3,6 +3,8 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { BUTTON, THEME, TONE } from '#isno-ui/kinds';
 import { ISNO_ICON, ISNO_ICON_SYMBOLS } from '#isno-ui/icons';
 import { setUiTexts, uiTexts } from '#isno-ui/texts';
@@ -157,7 +159,7 @@ describe('tuile, ecran plein et confirmation', () => {
     expect(plain.find('.inner h2').text()).toBe('Titre');
   });
   it('ask pose la question dans la page, et rend la reponse', async () => {
-    const w = mount(OpConfirm);
+    const w = mount(OpConfirm, { attachTo: document.body });
     expect(w.find('[role=dialog]').exists()).toBe(false);
     const answer = ask('Supprimer ?', 'Ce sera effacé.', 'Supprimer', true);
     await nextTick();
@@ -169,6 +171,7 @@ describe('tuile, ecran plein et confirmation', () => {
     await buttons[1]?.trigger('click');
     expect(await answer).toBe(true);
     expect(askState.question).toBeNull();
+    w.unmount();
   });
   it('Echap refuse, depuis le bouton qui a pose la question, et le focus lui revient', async () => {
     const opener = document.createElement('button');
@@ -189,8 +192,43 @@ describe('tuile, ecran plein et confirmation', () => {
     expect(askState.question).toBeNull();
     w.unmount(); opener.remove();
   });
+  it('Tab et Maj+Tab restent dans la boite, et y ramenent un focus qui en est sorti', async () => {
+    const behind = document.createElement('button');
+    document.body.appendChild(behind);
+    const w = mount(OpConfirm, { attachTo: document.body });
+    const answer = ask('Supprimer ?', '', 'Supprimer', true);
+    await nextTick(); await nextTick();
+    const [cancel, yes] = w.findAll('button').map(b => b.element);
+    const tab = (shiftKey = false): boolean => {
+      const e = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+      document.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(document.activeElement).toBe(cancel);
+    /* Du premier bouton au second : le navigateur le fait seul, on ne l'empeche pas. */
+    expect(tab()).toBe(false);
+    yes?.focus();
+    /* Du dernier, Tab sortirait de la boite : il revient au premier. */
+    expect(tab()).toBe(true);
+    expect(document.activeElement).toBe(cancel);
+    /* Du premier, Maj+Tab sortirait : il va au dernier. */
+    expect(tab(true)).toBe(true);
+    expect(document.activeElement).toBe(yes);
+    /* Un focus parti derriere la boite y est ramene au premier Tab. */
+    behind.focus();
+    expect(tab()).toBe(true);
+    expect(document.activeElement).toBe(cancel);
+    askState.question?.answer(false);
+    expect(await answer).toBe(false);
+    w.unmount(); behind.remove();
+  });
+  it('la boite se borne a la hauteur de l\'ecran et defile', () => {
+    const source = readFileSync(join(import.meta.dirname, '../src/components/OpConfirm.vue'), 'utf8');
+    expect(source).toMatch(/\.veil\{[^}]*overflow:auto/);
+    expect(source).toMatch(/\.box\{[^}]*max-height:calc\(100dvh[^}]*overflow:auto/);
+  });
   it('ask : Annuler refuse, et une seconde question refuse la premiere', async () => {
-    const w = mount(OpConfirm);
+    const w = mount(OpConfirm, { attachTo: document.body });
     const first = ask('Un ?', '', 'Oui');
     const second = ask('Deux ?', '', 'Oui');
     expect(await first).toBe(false);
@@ -199,6 +237,7 @@ describe('tuile, ecran plein et confirmation', () => {
     expect(w.findAll('button')[1]?.classes()).toContain(BUTTON.primary);
     await w.findAll('button')[0]?.trigger('click');
     expect(await second).toBe(false);
+    w.unmount();
   });
 });
 
