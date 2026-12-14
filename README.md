@@ -35,7 +35,8 @@ détachés tels quels : même rendu, mêmes classes.
   - ce qui suspend la page : `OpScreen` (écran plein : le boîtier redémarre, une étape de prise en main),
     `OpConfirm` (la confirmation dans la page, posée une fois dans l'application).
 - `src/kinds.ts` : les valeurs partagées avec l'application (`TONE`, `BUTTON`, `THEME`), à nommer plutôt
-  qu'à écrire en texte.
+  qu'à écrire en texte. `LAYER` y déclare les couches de ce qui masque la page : la valeur est à la fois le
+  `z-index` du composant et sa priorité au clavier.
 - `src/icons.ts` et `src/assets/icons.svg.txt` : les icônes communes (Réseau, OTA, Système, Support,
   À propos, Cloud, Programmations) et le registre des noms.
 - `src/nav.ts` : ce que reçoivent les onglets et les sections (`TabItem`, `SubtabItem`).

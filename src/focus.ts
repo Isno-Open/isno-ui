@@ -10,25 +10,29 @@
 //   - quand un conteneur se ferme, le focus va dans celui qui reste au-dessus ; quand le dernier se ferme, il
 //     revient a qui l'avait avant le premier.
 // Plusieurs conteneurs peuvent se superposer (une confirmation par-dessus un ecran plein), s'ouvrir dans la meme
-// mise a jour ou se fermer dans n'importe quel ordre : c'est l'invariant qui decide, pas un cas par cas.
+// mise a jour ou dans n'importe quel ordre, se fermer de meme : c'est l'invariant qui decide, pas un cas par cas.
+// « Le dessus » est ce qui est affiche devant : la couche du conteneur (LAYER), qui est aussi son z-index.
 import { nextTick, type Ref } from 'vue';
+import type { Layer } from './kinds';
 
 const ESCAPE = 'Escape';
 const TAB = 'Tab';
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]';
 
-interface Scope { container: Ref<HTMLElement | null>; onEscape?: () => void; last: HTMLElement | null }
+interface Scope { container: Ref<HTMLElement | null>; layer: Layer; onEscape?: () => void; last: HTMLElement | null }
 /* La pile des conteneurs affiches, le dernier arrive au-dessus, et qui avait le focus avant le premier. */
 const scopes: Scope[] = [];
 let origin: Element | null = null;
-/* Le conteneur du dessus : le dernier arrive qui est DANS la page. Un conteneur monte hors de la page (jamais
-   attache, ou deja retire) ne tient rien : il ne doit ni repondre au clavier, ni masquer celui qui le peut. */
+/* Le conteneur du dessus : celui qui est AFFICHE devant les autres, donc de la couche la plus haute (kinds.ts,
+   LAYER, qui est aussi son z-index), et le plus recent a couche egale. Pas simplement le dernier arrive : un ecran
+   plein ouvert pendant qu'une confirmation attend passe DERRIERE elle, il ne doit pas lui prendre le clavier.
+   Un conteneur monte hors de la page (jamais attache, ou deja retire) ne tient rien. */
 function top(): Scope | undefined {
-  for (let i = scopes.length - 1; i >= 0; i--) {
-    const scope = scopes[i];
-    if (scope?.container.value?.isConnected) return scope;
+  let best: Scope | undefined;
+  for (const scope of scopes) {
+    if (scope.container.value?.isConnected && (!best || scope.layer >= best.layer)) best = scope;
   }
-  return undefined;
+  return best;
 }
 
 /* Ce qui peut VRAIMENT recevoir le focus. Le selecteur ne suffit pas : un bouton dans une section repliee, sous
@@ -106,8 +110,8 @@ function listen(on: boolean): void {
 
 /* Un conteneur qui garde le clavier. `container` doit pouvoir recevoir le focus (tabindex="-1") : c'est lui
    qui le prend quand il ne contient rien d'activable. */
-export function useFocusScope(container: Ref<HTMLElement | null>, onEscape?: () => void): { takeOver: () => Promise<void>; release: () => void } {
-  const scope: Scope = { container, onEscape, last: null };
+export function useFocusScope(container: Ref<HTMLElement | null>, layer: Layer, onEscape?: () => void): { takeOver: () => Promise<void>; release: () => void } {
+  const scope: Scope = { container, layer, onEscape, last: null };
   return {
     async takeOver() {
       if (scopes.includes(scope)) return;

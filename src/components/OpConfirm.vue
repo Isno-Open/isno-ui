@@ -8,14 +8,14 @@
 // Sur un ecran bas (telephone couche, texte agrandi) le voile defile et la boite se borne a la hauteur de
 // l'ecran : les boutons restent atteignables.
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { BUTTON } from '../kinds';
+import { BUTTON, LAYER } from '../kinds';
 import { askState } from '../ask';
 import { useFocusScope } from '../focus';
 import { uiTexts } from '../texts';
 import OpButton from './OpButton.vue';
 
 const box = ref<HTMLElement | null>(null);
-const { takeOver, release } = useFocusScope(box, () => askState.question?.answer(false));
+const { takeOver, release } = useFocusScope(box, LAYER.confirm, () => askState.question?.answer(false));
 
 watch(() => askState.question, (now, before) => {
   if (now && !before) void takeOver();
@@ -28,7 +28,7 @@ onBeforeUnmount(release);
 </script>
 
 <template>
-  <div v-if="askState.question" class="veil" role="dialog" aria-modal="true" :aria-label="askState.question.title">
+  <div v-if="askState.question" class="veil" role="dialog" aria-modal="true" :aria-label="askState.question.title" :style="{ zIndex: LAYER.confirm }">
     <div ref="box" class="box" tabindex="-1">
       <h2>{{ askState.question.title }}</h2>
       <p class="text">{{ askState.question.text }}</p>
@@ -41,7 +41,8 @@ onBeforeUnmount(release);
 </template>
 
 <style scoped>
-.veil{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;overflow:auto;background:color-mix(in srgb,var(--bg) 78%,transparent)}
+/* La couche (z-index) vient de LAYER, posee sur l'element : elle est aussi la priorite au clavier. */
+.veil{position:fixed;inset:0;display:grid;place-items:center;padding:20px;overflow:auto;background:color-mix(in srgb,var(--bg) 78%,transparent)}
 /* La boite ne depasse jamais l'ecran : au-dela, son contenu defile, et les boutons restent atteignables. */
 .box{outline:none;max-height:calc(100dvh - 40px);overflow:auto;width:min(430px,100%);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:var(--pad);box-shadow:var(--shadow)}
 .text{color:var(--muted);font-size:.92rem;margin:10px 0 20px}

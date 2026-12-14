@@ -290,25 +290,50 @@ describe('tuile, ecran plein et confirmation', () => {
     expect(document.activeElement).toBe(w.element);
     w.unmount(); behind.remove();
   });
-  it('ecran plein et confirmation ouverts dans la meme mise a jour : a la fermeture de l\'une, le focus va dans l\'autre', async () => {
+  it('ouverts dans la meme mise a jour, la confirmation tient le clavier quel que soit l\'ordre : elle est affichee devant', async () => {
+    for (const confirmFirst of [true, false]) {
+      const opener = document.createElement('button');
+      document.body.appendChild(opener);
+      opener.focus();
+      const answer = ask('Sûr ?', '', 'Oui');
+      const mountConfirm = () => mount(OpConfirm, { attachTo: document.body });
+      const mountScreen = () => mount(OpScreen, { attachTo: document.body, slots: { default: '<button>Fermer</button>' } });
+      const [confirm, screen] = confirmFirst ? [mountConfirm(), mountScreen()] : (() => { const sc = mountScreen(); return [mountConfirm(), sc] as const; })();
+      await nextTick(); await nextTick();
+      /* La couche de la confirmation est la plus haute : le focus est chez elle, pas dans l'ecran plein. */
+      expect(document.activeElement?.textContent).toBe(uiTexts.cancel);
+      const layerOf = (el: Element): number => (el instanceof HTMLElement ? Number(el.style.zIndex) : Number.NaN);
+      expect(layerOf(confirm.find('.veil').element)).toBeGreaterThan(layerOf(screen.element));
+      /* Un focus pose dans l'ecran plein, derriere, est ramene dans la confirmation. */
+      const behind = screen.find('button').element;
+      if (behind instanceof HTMLElement) behind.focus();
+      expect(document.activeElement?.textContent).toBe(uiTexts.cancel);
+      /* L'ecran plein se ferme : rien ne bouge, la confirmation est toujours devant. */
+      screen.unmount();
+      expect(document.activeElement?.textContent).toBe(uiTexts.cancel);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(await answer).toBe(false);
+      await nextTick();
+      expect(document.activeElement).toBe(opener);
+      confirm.unmount(); opener.remove();
+    }
+  });
+  it('un ecran plein qui s\'ouvre PENDANT une confirmation passe derriere elle : Echap refuse toujours', async () => {
     const opener = document.createElement('button');
     document.body.appendChild(opener);
     opener.focus();
-    /* Les deux prennent la main avant le moindre rendu : aucune n'a encore le focus quand l'autre arrive. */
-    const answer = ask('Sûr ?', '', 'Oui');
     const confirm = mount(OpConfirm, { attachTo: document.body });
+    const answer = ask('Sûr ?', '', 'Oui');
+    await nextTick(); await nextTick();
     const screen = mount(OpScreen, { attachTo: document.body, slots: { default: '<button>Fermer</button>' } });
     await nextTick(); await nextTick();
-    const close = screen.find('button').element;
-    /* L'ecran plein est arrive le dernier : il est au-dessus, le focus est chez lui. */
-    expect(document.activeElement).toBe(close);
-    screen.unmount();
-    /* Il se ferme : le focus va dans la confirmation qui reste, pas derriere elle. */
     expect(document.activeElement?.textContent).toBe(uiTexts.cancel);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(await answer).toBe(false);
     await nextTick();
-    /* Plus personne : le focus revient a qui l'avait avant les deux. */
+    /* La question refusee, l'ecran plein reste : le focus est chez lui. */
+    expect(document.activeElement).toBe(screen.find('button').element);
+    screen.unmount();
     expect(document.activeElement).toBe(opener);
     confirm.unmount(); opener.remove();
   });
