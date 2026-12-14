@@ -87,6 +87,7 @@ async function login(pass: string): Promise<boolean> {
       <OpSubtabs :items="sections" :active="section" @choose="id => section = id" />
       <div v-if="section === SECTION.actions" class="grid two">
         <OpCard title="Boutons et puces" sub="OpButton, OpChip, OpBadge">
+          <div class="grid">
           <div class="row">
             <OpButton :variant="BUTTON.primary" :icon="ICON.ota" @click="toast('Enregistré')">Principal</OpButton>
             <OpButton>Normal</OpButton><OpButton :variant="BUTTON.ghost">Discret</OpButton>
@@ -96,6 +97,7 @@ async function login(pass: string): Promise<boolean> {
           <div class="row">
             <OpBadge>neutre</OpBadge><OpBadge :tone="TONE.accent">accent</OpBadge><OpBadge :tone="TONE.ok">ok</OpBadge>
             <OpBadge :tone="TONE.warning">attention</OpBadge><OpBadge :tone="TONE.danger">danger</OpBadge>
+          </div>
           </div>
         </OpCard>
         <OpCard title="États" sub="OpStatline, OpProgress, OpSteps, SignalBars">
@@ -111,6 +113,7 @@ async function login(pass: string): Promise<boolean> {
         </OpCard>
       </div>
       <OpCard v-else-if="section === SECTION.fields" title="Champs" sub="OpField, OpSelect, OpSwitch, OpFileInput, OpTagBox, OpDetails">
+        <div class="grid">
         <div class="grid two">
           <OpField label="Nom" control="demo-name" hint="Donne son adresse .local."><input id="demo-name" v-model="name" class="op-input"></OpField>
           <OpField label="Mode" control="demo-mode">
@@ -121,12 +124,15 @@ async function login(pass: string): Promise<boolean> {
         </div>
         <OpSwitch v-model="enabled">Vérification automatique</OpSwitch>
         <OpDetails title="Réglages avancés" :icon="ICON.system"><p class="hint">Contenu replié.</p></OpDetails>
+        </div>
       </OpCard>
       <OpCard v-else title="Données" sub="OpTable">
+        <div class="grid">
         <OpTable :columns="columns" :rows="rows" height="240px">
           <template #cell-rssi="{ row }"><SignalBars :rssi="row.rssi" /></template>
         </OpTable>
         <OpTable :columns="columns" :rows="[]" />
+        </div>
       </OpCard>
     </main>
   </div>
