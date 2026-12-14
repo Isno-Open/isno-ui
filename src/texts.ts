@@ -21,6 +21,7 @@ export interface UiTexts {
   wrongPassword: string;       // OpLogin
   connecting: string;          // OpLogin, pendant la verification
   connect: string;             // OpLogin
+  cancel: string;              // OpConfirm, le bouton qui refuse
 }
 
 export const uiTexts: UiTexts = reactive({
@@ -41,6 +42,7 @@ export const uiTexts: UiTexts = reactive({
   wrongPassword: 'Mot de passe incorrect.',
   connecting: 'Connexion…',
   connect: 'Se connecter',
+  cancel: 'Annuler',
 } satisfies UiTexts);
 
 export function setUiTexts(texts: Partial<UiTexts>): void {

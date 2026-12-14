@@ -22,6 +22,10 @@ import OpLogin from '#isno-ui/components/OpLogin.vue';
 import OpSteps from '#isno-ui/components/OpSteps.vue';
 import OpProgress from '#isno-ui/components/OpProgress.vue';
 import SignalBars from '#isno-ui/components/SignalBars.vue';
+import OpTile from '#isno-ui/components/OpTile.vue';
+import OpScreen from '#isno-ui/components/OpScreen.vue';
+import OpConfirm from '#isno-ui/components/OpConfirm.vue';
+import { ask, askState } from '#isno-ui/ask';
 
 const FRENCH = { ...uiTexts };
 afterEach(() => { setUiTexts(FRENCH); vi.useRealTimers(); });
@@ -128,6 +132,54 @@ describe('cadre', () => {
     await w.find('form').trigger('submit');
     await vi.waitFor(() => expect(w.find('[role="alert"]').exists()).toBe(false));
     expect(login).toHaveBeenLastCalledWith('bon');
+  });
+});
+
+describe('tuile, ecran plein et confirmation', () => {
+  const EMBEDDED = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=';
+  it('OpTile affiche un logo embarque, et refuse une adresse a aller chercher', () => {
+    expect(mount(OpTile, { props: { name: 'tasmota', logo: EMBEDDED } }).find('img').attributes('src')).toBe(EMBEDDED);
+    const remote = mount(OpTile, { props: { name: 'tasmota', logo: 'https://ailleurs.example/logo.png' } });
+    expect(remote.find('img').exists()).toBe(false);
+    expect(remote.find('.logo.empty').text()).toBe('t');
+  });
+  it('OpTile garde la meme forme avec ou sans description, detail et etat', () => {
+    const full = mount(OpTile, { props: { name: 'a', detail: '1.0', description: 'd' }, slots: { status: 's', actions: '<button>x</button>' } });
+    const bare = mount(OpTile, { props: { name: 'a' } });
+    for (const w of [full, bare]) { expect(w.element.tagName).toBe('LI'); expect(w.find('.top').exists()).toBe(true); expect(w.find('.bottom .actions').exists()).toBe(true); }
+    expect(bare.find('.description').exists()).toBe(false);
+    expect(full.find('.detail').text()).toBe('1.0');
+  });
+  it('OpScreen : le meme cadre avec ou sans signe d\'attente', () => {
+    expect(mount(OpScreen, { props: { spinner: true }, slots: { default: 'x' } }).find('.spin').exists()).toBe(true);
+    const plain = mount(OpScreen, { slots: { default: '<h2>Titre</h2>' } });
+    expect(plain.find('.spin').exists()).toBe(false);
+    expect(plain.find('.inner h2').text()).toBe('Titre');
+  });
+  it('ask pose la question dans la page, et rend la reponse', async () => {
+    const w = mount(OpConfirm);
+    expect(w.find('[role=dialog]').exists()).toBe(false);
+    const answer = ask('Supprimer ?', 'Ce sera effacé.', 'Supprimer', true);
+    await nextTick();
+    expect(w.find('h2').text()).toBe('Supprimer ?');
+    const buttons = w.findAll('button');
+    expect(buttons[0]?.text()).toBe(uiTexts.cancel);
+    expect(buttons[1]?.text()).toBe('Supprimer');
+    expect(buttons[1]?.classes()).toContain(BUTTON.danger);
+    await buttons[1]?.trigger('click');
+    expect(await answer).toBe(true);
+    expect(askState.question).toBeNull();
+  });
+  it('ask : Annuler refuse, et une seconde question refuse la premiere', async () => {
+    const w = mount(OpConfirm);
+    const first = ask('Un ?', '', 'Oui');
+    const second = ask('Deux ?', '', 'Oui');
+    expect(await first).toBe(false);
+    await nextTick();
+    expect(w.find('h2').text()).toBe('Deux ?');
+    expect(w.findAll('button')[1]?.classes()).toContain(BUTTON.primary);
+    await w.findAll('button')[0]?.trigger('click');
+    expect(await second).toBe(false);
   });
 });
 

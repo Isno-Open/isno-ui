@@ -30,6 +30,10 @@ import OpTable from '#isno-ui/components/OpTable.vue';
 import OpToast from '#isno-ui/components/OpToast.vue';
 import OpIcon from '#isno-ui/components/OpIcon.vue';
 import SignalBars from '#isno-ui/components/SignalBars.vue';
+import OpTile from '#isno-ui/components/OpTile.vue';
+import OpScreen from '#isno-ui/components/OpScreen.vue';
+import OpConfirm from '#isno-ui/components/OpConfirm.vue';
+import { ask } from '#isno-ui/ask';
 
 const PAGE = { components: 'components', login: 'login', ota: 'ota' } as const;
 type PageId = (typeof PAGE)[keyof typeof PAGE];
@@ -57,6 +61,12 @@ const mode = ref<string | number>('auto');
 const enabled = ref(true);
 const tags = ref(['192.168.1.20', 'poele.local']);
 const chosen = ref(true);
+const suspended = ref(false);
+/* Une tuile : un logo embarque (ici un carre dessine), jamais une adresse a aller chercher. */
+const TILE_LOGO = 'data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect x=%276%27 y=%276%27 width=%2720%27 height=%2720%27 rx=%275%27 fill=%27%231C9BF0%27/%3E%3C/svg%3E';
+async function removeTile(): Promise<void> {
+  if (await ask('Supprimer ce firmware ?', 'Il sera effacé de la carte.', 'Supprimer', true)) toast('Supprimé');
+}
 const rows = [
   { at: '12:00:01', rssi: -58, text: 'Allumage' },
   { at: '12:00:04', rssi: -77, text: 'Puissance 3' },
@@ -94,11 +104,24 @@ async function login(pass: string): Promise<boolean> {
             <OpButton :variant="BUTTON.danger" small>Danger</OpButton>
           </div>
           <div class="row"><OpChip :on="chosen" @click="chosen = !chosen">Choisie</OpChip><OpChip add>Ajouter</OpChip></div>
+          <div class="row"><OpButton @click="suspended = true">Écran plein (OpScreen)</OpButton><OpButton :variant="BUTTON.danger" @click="removeTile">Confirmer (OpConfirm)</OpButton></div>
           <div class="row">
             <OpBadge>neutre</OpBadge><OpBadge :tone="TONE.accent">accent</OpBadge><OpBadge :tone="TONE.ok">ok</OpBadge>
             <OpBadge :tone="TONE.warning">attention</OpBadge><OpBadge :tone="TONE.danger">danger</OpBadge>
           </div>
           </div>
+        </OpCard>
+        <OpCard title="Tuiles" sub="OpTile, dans une liste op-tiles">
+          <ul class="op-tiles">
+            <OpTile name="firmware-a" detail="1.9.1" description="Avec un logo embarqué, une description et deux actions." :logo="TILE_LOGO">
+              <template #progress><OpProgress :value="0.6" label="Installation" /></template>
+              <template #actions><OpButton :variant="BUTTON.primary">Lancer</OpButton><OpButton :variant="BUTTON.danger" @click="removeTile">Supprimer</OpButton></template>
+            </OpTile>
+            <OpTile name="firmware-b" detail="0.2.21">
+              <template #status>Emplacement 1 <OpBadge :tone="TONE.ok">essai réussi</OpBadge></template>
+              <template #actions><OpButton :variant="BUTTON.primary">Installer</OpButton></template>
+            </OpTile>
+          </ul>
         </OpCard>
         <OpCard title="États" sub="OpStatline, OpProgress, OpSteps, SignalBars">
           <div class="grid">
@@ -137,4 +160,10 @@ async function login(pass: string): Promise<boolean> {
     </main>
   </div>
   <OpToast />
+  <OpScreen v-if="suspended" spinner>
+    <h2>Démarrage en cours…</h2>
+    <p>Le boîtier redémarre. Cette page reviendra seule.</p>
+    <p><OpButton @click="suspended = false">Fermer l'exemple</OpButton></p>
+  </OpScreen>
+  <OpConfirm />
 </template>

@@ -30,13 +30,18 @@ détachés tels quels : même rendu, mêmes classes.
   - actions et états : `OpButton`, `OpChip`, `OpBadge`, `OpStatline`, `OpProgress` (jauge), `OpSteps`,
     `SignalBars` ;
   - champs : `OpField`, `OpSelect`, `OpSwitch`, `OpFileInput`, `OpTagBox`, `OpDetails` ;
-  - données : `OpCard`, `OpTable`.
+  - données : `OpCard`, `OpTable`, `OpTile` (une tuile par élément d'une liste `op-tiles` : logo embarqué, nom,
+    description, actions) ;
+  - ce qui suspend la page : `OpScreen` (écran plein : le boîtier redémarre, une étape de prise en main),
+    `OpConfirm` (la confirmation dans la page, posée une fois dans l'application).
 - `src/kinds.ts` : les valeurs partagées avec l'application (`TONE`, `BUTTON`, `THEME`), à nommer plutôt
   qu'à écrire en texte.
 - `src/icons.ts` et `src/assets/icons.svg.txt` : les icônes communes (Réseau, OTA, Système, Support,
   À propos, Cloud, Programmations) et le registre des noms.
 - `src/nav.ts` : ce que reçoivent les onglets et les sections (`TabItem`, `SubtabItem`).
 - `src/toast.ts` : le message bref (`toast('Enregistré')`).
+- `src/ask.ts` : la question à deux réponses, posée dans la page (`await ask(titre, texte, geste, danger)`), que
+  `OpConfirm` affiche. Elle remplace `confirm()`, interdit.
 - `src/texts.ts` : les textes que les composants écrivent eux-mêmes, en français par défaut, remplaçables
   par `setUiTexts` pour une interface traduite.
 - `src/lib/http.ts` : les appels au boîtier (`json`, `post`, `postWithReason`, `requireOk`, `poll`), avec
