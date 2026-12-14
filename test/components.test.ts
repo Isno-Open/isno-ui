@@ -290,33 +290,50 @@ describe('tuile, ecran plein et confirmation', () => {
     expect(document.activeElement).toBe(w.element);
     w.unmount(); behind.remove();
   });
-  it('un controle cache, inerte, replie ou hors du tour n\'est pas candidat au focus', async () => {
-    const behind = document.createElement('button');
-    document.body.appendChild(behind);
-    const w = mount(OpScreen, { attachTo: document.body, slots: { default: `
+  /* Les controles qui ne peuvent PAS recevoir le focus, places en tete, au milieu et en queue : chacun, s'il
+     etait compte, deviendrait le premier ou le dernier du tour, ou y arreterait le focus. */
+  const HIDDEN_CONTROLS = `
       <button id="hidden-first" hidden>cache</button>
-      <button id="none" style="display:none">display none</button>
+      <button id="none-first" style="display:none">display none</button>
       <button id="skipped" tabindex="-1">hors du tour</button>
       <button id="off" disabled>inactif</button>
       <div inert><button id="inert">inerte</button></div>
       <details><summary id="summary">Détails</summary><button id="folded">replie</button></details>
       <button id="real">vrai</button>
-      <div hidden><button id="hidden-last">cache en queue</button></div>` } });
+      <details><summary id="last-summary">Autres</summary><button id="folded-last">replie en queue</button></details>
+      <div hidden><button id="hidden-last">cache en queue</button></div>
+      <div style="visibility:hidden"><button id="invisible-last">invisible en queue</button></div>
+      <button id="none-last" style="display:none">display none en queue</button>`;
+  async function expectOnlyRealControls(): Promise<void> {
+    const behind = document.createElement('button');
+    document.body.appendChild(behind);
+    const w = mount(OpScreen, { attachTo: document.body, slots: { default: HIDDEN_CONTROLS } });
     await nextTick(); await nextTick();
-    const summary = w.find('#summary').element, real = w.find('#real').element;
-    /* Le focus entre sur le premier controle REEL, pas sur le bouton cache en tete. */
-    expect(document.activeElement).toBe(summary);
-    /* Le tour ne connait que les deux controles reels : du dernier on revient au premier, et inversement. */
-    if (real instanceof HTMLElement) real.focus();
+    const el = (id: string): HTMLElement => { const found = w.find(`#${id}`).element; if (!(found instanceof HTMLElement)) throw new Error(id); return found; };
+    const first = el('summary'), real = el('real'), last = el('last-summary');
+    /* Le focus entre sur le premier controle REEL, pas sur un bouton cache en tete. */
+    expect(document.activeElement).toBe(first);
+    /* Du milieu, Tab n'est pas retenu : le navigateur passe seul au suivant. */
+    real.focus();
+    expect(pressTab()).toBe(false);
+    /* Le dernier du tour est le resume de la section repliee, pas le bouton qu'elle cache ni ceux d'apres. */
+    last.focus();
     expect(pressTab()).toBe(true);
-    expect(document.activeElement).toBe(summary);
+    expect(document.activeElement).toBe(first);
     expect(pressTab(true)).toBe(true);
-    expect(document.activeElement).toBe(real);
+    expect(document.activeElement).toBe(last);
     /* Un focus pose sur un controle hors du tour y est ramene. */
     behind.focus();
     expect(pressTab()).toBe(true);
-    expect(document.activeElement).toBe(summary);
+    expect(document.activeElement).toBe(first);
     w.unmount(); behind.remove();
+  }
+  it('un controle cache, inerte, replie ou hors du tour n\'est pas candidat au focus', expectOnlyRealControls);
+  it('meme regle sur un navigateur sans checkVisibility', async () => {
+    const native = Object.getOwnPropertyDescriptor(Element.prototype, 'checkVisibility');
+    Object.defineProperty(Element.prototype, 'checkVisibility', { configurable: true, value: undefined });
+    try { await expectOnlyRealControls(); }
+    finally { if (native) Object.defineProperty(Element.prototype, 'checkVisibility', native); else Reflect.deleteProperty(Element.prototype, 'checkVisibility'); }
   });
   it('une confirmation par-dessus un ecran plein : elle seule repond, puis rend la main a l\'ecran', async () => {
     const screen = mount(OpScreen, { attachTo: document.body, slots: { default: '<button>Fermer</button>' } });
