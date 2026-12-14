@@ -2,7 +2,7 @@
 // depend pas du contenu.
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { enableAutoUnmount, mount } from '@vue/test-utils';
-import { nextTick } from 'vue';
+import { defineComponent, h, nextTick, vShow, withDirectives } from 'vue';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUTTON, THEME, TONE } from '#isno-ui/kinds';
@@ -294,6 +294,90 @@ describe('tuile, ecran plein et confirmation', () => {
     expect(document.activeElement).toBe(w.element);
     w.unmount(); behind.remove();
   });
+  it('dans un groupe desactive, le controle de la legende reste dans le tour', async () => {
+    /* Un <fieldset disabled> rend ses controles inactifs, SAUF ceux de sa premiere <legend>. Ecarter tout ce qui
+       a un fieldset desactive pour ancetre retirait ce controle-la du tour, alors qu'il est utilisable. */
+    const w = mount(OpScreen, { attachTo: document.body, slots: { default:
+      '<fieldset disabled><legend><input type="checkbox" id="in-legend"></legend></fieldset><button id="after">Fermer</button>' } });
+    await nextTick(); await nextTick();
+    const inLegend = w.find('#in-legend').element, after = w.find('#after').element;
+    expect(document.activeElement).toBe(inLegend);
+    expect(pressTab()).toBe(true);
+    expect(document.activeElement).toBe(after);
+    expect(pressTab()).toBe(true);
+    expect(document.activeElement).toBe(inLegend);
+  });
+  it('un ecran plein cache (v-show) ne tient rien ; montre, il prend le clavier ; recache, il le rend', async () => {
+    /* Le changement d'affichage est signale par un ResizeObserver : on le remplace par un faux, qu'on declenche
+       a la main apres chaque bascule, comme le navigateur le ferait. */
+    const notify: (() => void)[] = [];
+    const watchedElements: Element[] = [];
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: () => void) { notify.push(callback); }
+      observe(el: Element): void { watchedElements.push(el); }
+      unobserve(): void { /* rien a suivre ici */ }
+      disconnect(): void { /* rien a suivre ici */ }
+    });
+    try {
+      const behind = document.createElement('button');
+      document.body.appendChild(behind);
+      behind.focus();
+      const Host = defineComponent({
+        props: { shown: { type: Boolean, required: true } },
+        setup: props => () => withDirectives(h(OpScreen, null, { default: () => h('button', 'Fermer') }), [[vShow, props.shown]]),
+      });
+      const w = mount(Host, { attachTo: document.body, props: { shown: false } });
+      await nextTick(); await nextTick();
+      const screen = w.findComponent(OpScreen).element, close = w.find('button').element;
+      /* Monte mais cache : la page garde son clavier, Tab n'est pas retenu, et l'ecran est bien suivi. */
+      expect(watchedElements).toContain(screen);
+      expect(document.activeElement).toBe(behind);
+      expect(pressTab()).toBe(false);
+      /* Il se montre : il prend le clavier. */
+      await w.setProps({ shown: true });
+      notify.forEach(run => run());
+      expect(document.activeElement).toBe(close);
+      expect(pressTab()).toBe(true);
+      /* Il se recache : il rend le focus a qui l'avait, et Tab est de nouveau libre. */
+      await w.setProps({ shown: false });
+      notify.forEach(run => run());
+      expect(document.activeElement).toBe(behind);
+      expect(pressTab()).toBe(false);
+      /* Remontre une seconde fois : la cible de restitution est reprise a ce moment-la, pas gardee de la premiere. */
+      const other = document.createElement('button');
+      document.body.appendChild(other);
+      other.focus();
+      await w.setProps({ shown: true });
+      notify.forEach(run => run());
+      expect(document.activeElement).toBe(close);
+      w.unmount();
+      expect(document.activeElement).toBe(other);
+      behind.remove(); other.remove();
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it('un ecran plein cache sans ResizeObserver ne retient pas Tab, et le reprend au premier appui une fois montre', async () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    try {
+      const behind = document.createElement('button');
+      document.body.appendChild(behind);
+      behind.focus();
+      const Host = defineComponent({
+        props: { shown: { type: Boolean, required: true } },
+        setup: props => () => withDirectives(h(OpScreen, null, { default: () => h('button', 'Fermer') }), [[vShow, props.shown]]),
+      });
+      const w = mount(Host, { attachTo: document.body, props: { shown: false } });
+      await nextTick(); await nextTick();
+      expect(pressTab()).toBe(false);
+      await w.setProps({ shown: true });
+      /* Personne ne l'a signale : c'est la touche qui relit ce qui est affiche. */
+      expect(pressTab()).toBe(true);
+      expect(document.activeElement).toBe(w.find('button').element);
+      /* Et la cible de restitution a ete retenue a ce moment-la : le focus revient a qui l'avait. */
+      w.unmount();
+      expect(document.activeElement).toBe(behind);
+      behind.remove();
+    } finally { vi.unstubAllGlobals(); }
+  });
   it('un candidat qui ne prend pas le focus, pour une raison non prevue, est saute : ni focus dehors, ni tour bloque', async () => {
     /* Des boutons « sourds » : leur focus() ne fait rien, et aucun filtre ne peut le deviner. Seule la
        verification de qui a le focus apres coup les ecarte. */
@@ -454,7 +538,6 @@ describe('tuile, ecran plein et confirmation', () => {
   /* Les controles qui ne peuvent PAS recevoir le focus, places en tete, au milieu et en queue : chacun, s'il
      etait compte, deviendrait le premier ou le dernier du tour, ou y arreterait le focus. */
   const HIDDEN_CONTROLS = `
-      <fieldset disabled><button id="fieldset-first">inactif par son groupe</button></fieldset>
       <button id="hidden-first" hidden>cache</button>
       <button id="none-first" style="display:none">display none</button>
       <button id="skipped" tabindex="-1">hors du tour</button>
@@ -465,8 +548,7 @@ describe('tuile, ecran plein et confirmation', () => {
       <details><summary id="last-summary">Autres</summary><button id="folded-last">replie en queue</button></details>
       <div hidden><button id="hidden-last">cache en queue</button></div>
       <div style="visibility:hidden"><button id="invisible-last">invisible en queue</button></div>
-      <button id="none-last" style="display:none">display none en queue</button>
-      <fieldset disabled><input id="fieldset-last"></fieldset>`;
+      <button id="none-last" style="display:none">display none en queue</button>`;
   async function expectOnlyRealControls(): Promise<void> {
     const behind = document.createElement('button');
     document.body.appendChild(behind);

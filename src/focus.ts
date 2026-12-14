@@ -12,6 +12,8 @@
 // Plusieurs conteneurs peuvent se superposer (une confirmation par-dessus un ecran plein), s'ouvrir dans la meme
 // mise a jour ou dans n'importe quel ordre, se fermer de meme : c'est l'invariant qui decide, pas un cas par cas.
 // « Le dessus » est ce qui est affiche devant : la couche du conteneur (LAYER), qui est aussi son z-index.
+// « Affiche » veut dire RENDU : un conteneur monte mais cache (v-show) ne tient rien, il prend le clavier quand
+// il se montre et le rend quand il se cache.
 import { nextTick, type Ref } from 'vue';
 import type { Layer } from './kinds';
 
@@ -20,25 +22,16 @@ const TAB = 'Tab';
 const FOCUSABLE = 'a[href],button,input,select,textarea,summary,[tabindex]';
 
 interface Scope { container: Ref<HTMLElement | null>; layer: Layer; onEscape?: () => void; last: HTMLElement | null }
-/* La pile des conteneurs affiches, le dernier arrive au-dessus, et qui avait le focus avant le premier. */
+/* Les conteneurs montes, dans l'ordre d'arrivee ; qui avait le focus avant qu'aucun ne le tienne ; et si l'un
+   d'eux le tient en ce moment. */
 const scopes: Scope[] = [];
 let origin: Element | null = null;
-/* Le conteneur du dessus : celui qui est AFFICHE devant les autres, donc de la couche la plus haute (kinds.ts,
-   LAYER, qui est aussi son z-index), et le plus recent a couche egale. Pas simplement le dernier arrive : un ecran
-   plein ouvert pendant qu'une confirmation attend passe DERRIERE elle, il ne doit pas lui prendre le clavier.
-   Un conteneur monte hors de la page (jamais attache, ou deja retire) ne tient rien. */
-function top(): Scope | undefined {
-  let best: Scope | undefined;
-  for (const scope of scopes) {
-    if (scope.container.value?.isConnected && (!best || scope.layer >= best.layer)) best = scope;
-  }
-  return best;
-}
+let holding = false;
 
-/* Ce qui peut VRAIMENT recevoir le focus. Le selecteur ne suffit pas : un bouton dans une section repliee, sous
-   un element cache ou inerte, ou sorti du tour par tabindex, reste candidat. Lui donner le focus echoue en
-   silence : le focus resterait derriere, et le tour buterait sur lui. */
+/* RENDU : dans la page, et ni lui ni un ancetre en display:none ou visibility:hidden. Une seule definition, pour
+   dire qu'un conteneur tient le clavier comme pour dire qu'un controle peut recevoir le focus. */
 function rendered(el: HTMLElement): boolean {
+  if (!el.isConnected) return false;
   /* checkVisibility, quand le navigateur l'a, connait tout (display, visibility, content-visibility). */
   if (typeof el.checkVisibility === 'function') return el.checkVisibility({ visibilityProperty: true });
   for (let node: HTMLElement | null = el; node; node = node.parentElement) {
@@ -47,14 +40,35 @@ function rendered(el: HTMLElement): boolean {
   }
   return true;
 }
+
+/* Le conteneur du dessus : celui qui est AFFICHE devant les autres, donc de la couche la plus haute (kinds.ts,
+   LAYER, qui est aussi son z-index), et le plus recent a couche egale. Pas simplement le dernier arrive : un ecran
+   plein ouvert pendant qu'une confirmation attend passe DERRIERE elle, il ne doit pas lui prendre le clavier.
+   Un conteneur qui n'est pas rendu (hors de la page, ou cache par v-show) ne tient rien. */
+function top(): Scope | undefined {
+  let best: Scope | undefined;
+  for (const scope of scopes) {
+    const container = scope.container.value;
+    if (container && rendered(container) && (!best || scope.layer >= best.layer)) best = scope;
+  }
+  return best;
+}
+
+/* Ce qui peut VRAIMENT recevoir le focus. Le selecteur ne suffit pas : un bouton dans une section repliee, sous
+   un element cache ou inerte, ou sorti du tour par tabindex, reste candidat. Lui donner le focus echoue en
+   silence : le focus resterait derriere, et le tour buterait sur lui. */
 function canFocus(el: HTMLElement, container: HTMLElement): boolean {
   /* Sorti du tour par l'auteur de la page. On lit l'attribut : la propriete tabIndex d'un <summary> n'est pas
      la meme d'un moteur a l'autre. */
   const declared = el.getAttribute('tabindex');
   if (declared !== null && Number(declared) < 0) return false;
-  /* Inactif, lui-meme ou par un <fieldset disabled> qui le contient : c'est ce que dit :disabled, la ou un
-     attribut [disabled] ne voit que l'element. */
-  if (el.matches(':disabled') || el.closest('fieldset[disabled]')) return false;
+  /* Inactif : :disabled suit la regle exacte du navigateur, groupe compris. Un controle d'un <fieldset disabled>
+     est inactif, SAUF ceux de sa premiere <legend>, qui restent utilisables : chercher soi-meme un fieldset
+     desactive parmi les ancetres les ecartait a tort.
+     Ce test est REDONDANT avec focusFirstTaker, qui verifie apres coup qui a le focus : le focus() d'un controle
+     inactif ne fait rien, il serait ecarte de toute facon. Aucun essai ne peut donc le garder (le retirer ne
+     change aucun resultat). Il reste parce qu'il dit l'intention et evite un focus() pour rien. */
+  if (el.matches(':disabled')) return false;
   for (let node: HTMLElement | null = el; node && node !== container.parentElement; node = node.parentElement) {
     if (node.hidden || node.hasAttribute('inert')) return false;
     /* Dans un <details> replie, seul son <summary> reste atteignable. */
@@ -83,7 +97,7 @@ function focusFirstTaker(candidates: readonly HTMLElement[], container: HTMLElem
    sinon sur son premier controle, sinon sur le conteneur lui-meme. */
 function focusInto(scope: Scope): void {
   const container = scope.container.value;
-  if (!container?.isConnected) return;
+  if (!container) return;
   const inside = focusables(scope);
   const remembered = scope.last && inside.includes(scope.last) ? [scope.last] : [];
   focusFirstTaker([...remembered, ...inside], container);
@@ -103,6 +117,9 @@ function moveFocus(scope: Scope, container: HTMLElement, backward: boolean): voi
 }
 
 function onKey(e: KeyboardEvent): void {
+  /* Un conteneur a pu se montrer sans que personne le signale (pas de ResizeObserver) : on remet l'invariant
+     d'aplomb avant de repondre, pour retenir qui avait le focus tant qu'il l'a encore. */
+  settle();
   const scope = top();
   const container = scope?.container.value;
   if (!scope || !container) return;
@@ -121,51 +138,75 @@ function onFocusIn(e: FocusEvent): void {
   const scope = top();
   const container = scope?.container.value;
   if (!scope || !container) return;
+  /* Meme cas, vu par un deplacement du focus : celui qui le perd est la cible de restitution. */
+  if (!holding) { origin = e.relatedTarget instanceof Element ? e.relatedTarget : null; holding = true; }
   const target = e.target;
   if (target instanceof HTMLElement && container.contains(target)) { if (target !== container) scope.last = target; return; }
   focusInto(scope);
 }
 
-function listen(on: boolean): void {
-  if (on) { document.addEventListener('keydown', onKey); document.addEventListener('focusin', onFocusIn); }
-  else { document.removeEventListener('keydown', onKey); document.removeEventListener('focusin', onFocusIn); }
+/* REMETTRE L'INVARIANT D'APLOMB. Appele a chaque fois que ce qui est affiche a pu changer : un conteneur arrive,
+   s'en va, se montre ou se cache.
+     - un conteneur est rendu : si aucun ne tenait le clavier, on retient d'abord qui avait le focus (la seule
+       cible de restitution), puis le focus va, ou reste, dans celui du dessus ;
+     - plus aucun n'est rendu : le focus revient a qui l'avait. */
+function settle(): void {
+  const above = top();
+  if (above) {
+    if (!holding) { origin = document.activeElement; holding = true; }
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement && above.container.value?.contains(active))) focusInto(above);
+    return;
+  }
+  if (!holding) return;
+  holding = false;
+  if (origin instanceof HTMLElement && origin.isConnected) origin.focus();
+  origin = null;
 }
 
-/* Un conteneur qui garde le clavier. `container` doit pouvoir recevoir le focus (tabindex="-1") : c'est lui
-   qui le prend quand il ne contient rien d'activable. */
+/* Un conteneur qui se montre ou se cache (v-show) change de taille : zero quand il n'est pas rendu. On suit donc
+   chaque conteneur par un ResizeObserver, plutot que de guetter toutes les mutations de la page. Sans lui (vieux
+   navigateur), l'invariant reste tenu au prochain appui de touche ou deplacement du focus, qui relisent top(). */
+let sizes: ResizeObserver | null = null;
+
+function listen(on: boolean): void {
+  if (on) {
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('focusin', onFocusIn);
+    sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(settle) : null;
+  } else {
+    document.removeEventListener('keydown', onKey);
+    document.removeEventListener('focusin', onFocusIn);
+    sizes?.disconnect();
+    sizes = null;
+  }
+}
+
+/* Un conteneur qui garde le clavier tant qu'il est rendu. `container` doit pouvoir recevoir le focus
+   (tabindex="-1") : c'est lui qui le prend quand il ne contient rien d'activable. */
 export function useFocusScope(container: Ref<HTMLElement | null>, layer: Layer, onEscape?: () => void): { takeOver: () => Promise<void>; release: () => void } {
   const scope: Scope = { container, layer, onEscape, last: null };
+  let watched: HTMLElement | null = null;
   return {
     async takeOver() {
       if (scopes.includes(scope)) return;
-      /* Le premier conteneur retient qui avait le focus AVANT tout : c'est la seule cible de restitution, quand
-         le dernier s'en va. Deux conteneurs ouverts dans la meme mise a jour n'en retiennent donc qu'une. */
-      if (!top()) origin = document.activeElement;
       if (scopes.length === 0) listen(true);
       scopes.push(scope);
       await nextTick();
-      /* Le focus va dans le conteneur du dessus, qui n'est pas forcement celui-ci : un autre a pu arriver
-         dans la meme mise a jour. */
-      const above = top();
-      if (above) focusInto(above);
+      if (!scopes.includes(scope)) return;   // rendu entre-temps
+      watched = container.value;
+      if (watched) sizes?.observe(watched);
+      settle();
     },
     release() {
       const at = scopes.indexOf(scope);
       if (at === -1) return;
       scopes.splice(at, 1);
       scope.last = null;
+      if (watched) sizes?.unobserve(watched);
+      watched = null;
       if (scopes.length === 0) listen(false);
-      const above = top();
-      if (above) {
-        /* Il reste un conteneur : le focus va (ou reste) dans celui du dessus. Un conteneur recouvert qui
-           disparait ne deplace donc rien, et celui du dessus qui se ferme rend la main a celui d'en dessous. */
-        const active = document.activeElement;
-        if (!(active instanceof HTMLElement && above.container.value?.contains(active))) focusInto(above);
-        return;
-      }
-      /* Plus personne dans la page : le focus revient a qui l'avait avant le premier conteneur. */
-      if (origin instanceof HTMLElement && origin.isConnected) origin.focus();
-      origin = null;
+      settle();
     },
   };
 }
