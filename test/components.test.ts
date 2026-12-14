@@ -1,0 +1,158 @@
+// Les composants tels qu'une application les monte : ce qu'ils affichent, ce qu'ils emettent, et la forme qui ne
+// depend pas du contenu.
+import { describe, expect, it, vi, afterEach } from 'vitest';
+import { mount } from '@vue/test-utils';
+import { nextTick } from 'vue';
+import { BUTTON, THEME, TONE } from '@isno-ui/kinds';
+import { ISNO_ICON, ISNO_ICON_SYMBOLS } from '@isno-ui/icons';
+import { setUiTexts, uiTexts } from '@isno-ui/texts';
+import { toast, toastState } from '@isno-ui/toast';
+import IconSprite from '@isno-ui/components/IconSprite.vue';
+import OpButton from '@isno-ui/components/OpButton.vue';
+import OpBadge from '@isno-ui/components/OpBadge.vue';
+import OpTabs from '@isno-ui/components/OpTabs.vue';
+import OpSubtabs from '@isno-ui/components/OpSubtabs.vue';
+import OpTable from '@isno-ui/components/OpTable.vue';
+import OpTagBox from '@isno-ui/components/OpTagBox.vue';
+import OpFileInput from '@isno-ui/components/OpFileInput.vue';
+import OpToast from '@isno-ui/components/OpToast.vue';
+import OpHeader from '@isno-ui/components/OpHeader.vue';
+import OpPill from '@isno-ui/components/OpPill.vue';
+import OpLogin from '@isno-ui/components/OpLogin.vue';
+import OpSteps from '@isno-ui/components/OpSteps.vue';
+import OpProgress from '@isno-ui/components/OpProgress.vue';
+import SignalBars from '@isno-ui/components/SignalBars.vue';
+
+const FRENCH = { ...uiTexts };
+afterEach(() => { setUiTexts(FRENCH); vi.useRealTimers(); });
+
+describe('icones', () => {
+  it('chaque icone commune est dessinee, et chaque dessin est nomme', () => {
+    const drawn = [...ISNO_ICON_SYMBOLS.matchAll(/<symbol id="i-([a-z-]+)"/g)].map(m => m[1]).sort();
+    expect(drawn).toEqual(Object.values(ISNO_ICON).sort());
+  });
+  it('IconSprite pose les icones communes puis celles de l\'application', () => {
+    const w = mount(IconSprite, { props: { symbols: '<symbol id="i-app"></symbol>' } });
+    const ids = w.findAll('symbol').map(s => s.attributes('id'));
+    expect(ids).toContain(`i-${ISNO_ICON.ota}`);
+    expect(ids.at(-1)).toBe('i-app');
+  });
+});
+
+describe('actions et etats', () => {
+  it('OpButton porte sa variante en classe, et son type', () => {
+    const w = mount(OpButton, { props: { variant: BUTTON.primary, type: 'submit' }, slots: { default: 'OK' } });
+    expect(w.classes()).toContain(BUTTON.primary);
+    expect(w.attributes('type')).toBe('submit');
+  });
+  it('OpBadge porte son ton', () => {
+    expect(mount(OpBadge, { props: { tone: TONE.danger } }).classes()).toContain(TONE.danger);
+  });
+  it('OpSteps marque les etapes faites et l\'etape en cours', () => {
+    const w = mount(OpSteps, { props: { steps: ['a', 'b', 'c'], current: 1 } });
+    const li = w.findAll('li');
+    expect(li[0]?.classes()).toContain('done');
+    expect(li[1]?.attributes('aria-current')).toBe('step');
+  });
+  it('OpProgress : une valeur, ou une barre qui defile', () => {
+    expect(mount(OpProgress, { props: { value: 0.5 } }).attributes('aria-valuenow')).toBe('50');
+    expect(mount(OpProgress).find('.bar').classes()).toContain('unknown');
+  });
+  it('SignalBars : quatre barres au-dessus de -60 dBm, une en dessous de -80', () => {
+    expect(mount(SignalBars, { props: { rssi: -55 } }).find('.bars').classes()).toContain('n4');
+    expect(mount(SignalBars, { props: { rssi: -90 } }).find('.bars').classes()).toContain('n1');
+  });
+});
+
+describe('navigation', () => {
+  const tabs = [{ id: 'a', label: 'Alpha', icon: ISNO_ICON.ota }, { id: 'b', label: 'Beta', short: 'B', icon: ISNO_ICON.system, badge: 'nouveau' }];
+  it('OpTabs allume l\'onglet actif et emet celui qu\'on choisit', async () => {
+    const w = mount(OpTabs, { props: { tabs, active: 'a' } });
+    expect(w.findAll('button')[0]?.attributes('aria-current')).toBe('page');
+    expect(w.find('.badge-dot').attributes('title')).toBe('nouveau');
+    await w.findAll('button')[1]?.trigger('click');
+    expect(w.emitted('choose')).toEqual([['b']]);
+  });
+  it('OpSubtabs emet la section choisie', async () => {
+    const w = mount(OpSubtabs, { props: { items: [{ id: 'x', label: 'X' }, { id: 'y', label: 'Y' }], active: 'x' } });
+    await w.findAll('button')[1]?.trigger('click');
+    expect(w.emitted('choose')).toEqual([['y']]);
+  });
+});
+
+describe('donnees', () => {
+  it('OpTable : les lignes, et le texte du tableau vide', () => {
+    const columns = [{ key: 'n', label: 'N' }];
+    expect(mount(OpTable, { props: { columns, rows: [{ n: 1 }, { n: 2 }] } }).findAll('tbody tr')).toHaveLength(2);
+    expect(mount(OpTable, { props: { columns, rows: [] } }).find('.empty').text()).toBe(uiTexts.nothingToShow);
+    expect(mount(OpTable, { props: { columns, rows: [], empty: 'Aucune trame.' } }).find('.empty').text()).toBe('Aucune trame.');
+  });
+  it('OpTagBox ajoute par Entree et retire par la croix', async () => {
+    const w = mount(OpTagBox, { props: { tags: ['un'] } });
+    await w.find('input').setValue('  deux ');
+    await w.find('input').trigger('keydown', { key: 'Enter' });
+    await w.find('.tag button').trigger('click');
+    expect(w.emitted('add')).toEqual([['deux']]);
+    expect(w.emitted('remove')).toEqual([['un']]);
+  });
+});
+
+describe('cadre', () => {
+  it('OpHeader : le meme cadre, seul le contenu change', () => {
+    const shape = (title: string, tagline: string): string[] =>
+      mount(OpHeader, { props: { title, tagline, theme: THEME.dark }, slots: { indicators: '<i>x</i>' } })
+        .findAll('*').map(e => `${e.element.tagName}.${e.classes().join('.')}`);
+    expect(shape('A', 'court')).toEqual(shape('Un nom de produit bien plus long', 'une ligne de description longue'));
+  });
+  it('OpHeader emet le changement de theme et la deconnexion', async () => {
+    const w = mount(OpHeader, { props: { title: 'T', theme: THEME.dark, canLogout: true } });
+    const [logout, theme] = w.findAll('.icon-btn');
+    expect(theme?.attributes('title')).toBe(uiTexts.toLight);
+    await logout?.trigger('click');
+    await theme?.trigger('click');
+    expect(w.emitted('logout')).toHaveLength(1);
+    expect(w.emitted('toggle-theme')).toHaveLength(1);
+  });
+  it('OpPill : actif ou non', () => {
+    expect(mount(OpPill, { props: { on: true } }).classes()).toContain('on');
+    expect(mount(OpPill, { props: { on: false } }).classes()).toContain('off');
+  });
+  it('OpLogin : un mot de passe refuse se dit, un bon passe', async () => {
+    const login = vi.fn(async (p: string) => p === 'bon');
+    const w = mount(OpLogin, { props: { title: 'T', login } });
+    await w.find('input').setValue('mauvais');
+    await w.find('form').trigger('submit');
+    await vi.waitFor(() => expect(w.find('[role="alert"]').exists()).toBe(true));
+    expect(w.find('[role="alert"]').text()).toBe(uiTexts.wrongPassword);
+    await w.find('input').setValue('bon');
+    await w.find('form').trigger('submit');
+    await vi.waitFor(() => expect(w.find('[role="alert"]').exists()).toBe(false));
+    expect(login).toHaveBeenLastCalledWith('bon');
+  });
+});
+
+describe('textes', () => {
+  it('setUiTexts traduit les composants deja montes', async () => {
+    const w = mount(OpFileInput);
+    expect(w.find('.button').text()).toBe(uiTexts.chooseFile);
+    setUiTexts({ chooseFile: 'Choose a file', noFile: 'no file chosen' });
+    await nextTick();
+    expect(w.find('.button').text()).toBe('Choose a file');
+    expect(w.find('.name').text()).toBe('no file chosen');
+  });
+});
+
+describe('toast', () => {
+  it('s\'affiche, puis s\'efface tout seul', async () => {
+    vi.useFakeTimers();
+    const w = mount(OpToast);
+    toast('Enregistré');
+    await nextTick();
+    expect(w.classes()).toContain('visible');
+    expect(w.text()).toBe('Enregistré');
+    vi.runAllTimers();
+    await nextTick();
+    expect(toastState.text).toBeNull();
+    expect(w.classes()).not.toContain('visible');
+  });
+});

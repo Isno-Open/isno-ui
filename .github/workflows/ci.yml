@@ -1,0 +1,37 @@
+# Types (vue-tsc, strict), essais des composants (vitest) et construction de la page d'exemple.
+#
+# Runners de GitHub : le depot est public, n'importe qui peut ouvrir une PR (meme raison que la CI
+# d'OpenProfalux).
+name: CI
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+# pipefail : sans lui, une commande en echec suivie d'un tube passe au vert.
+defaults:
+  run:
+    shell: bash -eo pipefail {0}
+
+jobs:
+  verifier:
+    name: Types, essais, page d'exemple
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 26.13.1
+      - run: npm ci --no-audit --no-fund
+      - name: Types (vue-tsc)
+        run: npm run typecheck
+      - name: Essais des composants (vitest)
+        run: npm test
+      - name: Page d'exemple (vite build)
+        run: npx vite build
