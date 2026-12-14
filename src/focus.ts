@@ -117,9 +117,6 @@ function moveFocus(scope: Scope, container: HTMLElement, backward: boolean): voi
 }
 
 function onKey(e: KeyboardEvent): void {
-  /* Un conteneur a pu se montrer sans que personne le signale (pas de ResizeObserver) : on remet l'invariant
-     d'aplomb avant de repondre, pour retenir qui avait le focus tant qu'il l'a encore. */
-  settle();
   const scope = top();
   const container = scope?.container.value;
   if (!scope || !container) return;
@@ -138,7 +135,9 @@ function onFocusIn(e: FocusEvent): void {
   const scope = top();
   const container = scope?.container.value;
   if (!scope || !container) return;
-  /* Meme cas, vu par un deplacement du focus : celui qui le perd est la cible de restitution. */
+  /* Un conteneur a pu se montrer sans que personne le signale (pas de ResizeObserver) : c'est alors la touche
+     ou le clic qui deplacent le focus vers lui, et on l'apprend ici. Celui qui perd le focus est la cible de
+     restitution. */
   if (!holding) { origin = e.relatedTarget instanceof Element ? e.relatedTarget : null; holding = true; }
   const target = e.target;
   if (target instanceof HTMLElement && container.contains(target)) { if (target !== container) scope.last = target; return; }
