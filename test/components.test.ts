@@ -290,6 +290,31 @@ describe('tuile, ecran plein et confirmation', () => {
     expect(document.activeElement).toBe(w.element);
     w.unmount(); behind.remove();
   });
+  it('un ecran plein qui disparait SOUS une confirmation lui laisse le focus, et lui transmet ou le rendre', async () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const screen = mount(OpScreen, { attachTo: document.body, slots: { default: '<button>Fermer</button>' } });
+    const confirm = mount(OpConfirm, { attachTo: document.body });
+    await nextTick(); await nextTick();
+    const answer = ask('Sûr ?', '', 'Oui');
+    await nextTick(); await nextTick();
+    const cancel = document.activeElement;
+    expect(cancel?.textContent).toBe(uiTexts.cancel);
+    /* Le redemarrage finit pendant que la question attend : l'ecran plein disparait. */
+    screen.unmount();
+    expect(document.activeElement).toBe(cancel);
+    /* La confirmation tient toujours le clavier. */
+    expect(pressTab(true)).toBe(true);
+    expect(document.activeElement?.textContent).toBe('Oui');
+    /* Refusee, elle rend le focus a l'element d'ORIGINE, pas a un bouton de l'ecran disparu. */
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(await answer).toBe(false);
+    await nextTick();
+    expect(document.activeElement).toBe(opener);
+    expect(pressTab()).toBe(false);
+    confirm.unmount(); opener.remove();
+  });
   /* Les controles qui ne peuvent PAS recevoir le focus, places en tete, au milieu et en queue : chacun, s'il
      etait compte, deviendrait le premier ou le dernier du tour, ou y arreterait le focus. */
   const HIDDEN_CONTROLS = `

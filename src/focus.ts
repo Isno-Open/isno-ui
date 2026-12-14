@@ -82,9 +82,18 @@ export function useFocusScope(container: Ref<HTMLElement | null>, onEscape?: () 
     release() {
       const at = scopes.indexOf(scope);
       if (at === -1) return;
+      const covering = scopes[at + 1];
       scopes.splice(at, 1);
       if (scopes.length === 0) document.removeEventListener('keydown', onKey);
-      if (scope.previous instanceof HTMLElement && scope.previous.isConnected) scope.previous.focus();
+      if (covering) {
+        /* Ce conteneur etait RECOUVERT par un autre, toujours affiche (l'ecran plein disparait pendant qu'une
+           confirmation attend). Le focus ne bouge pas : il est dans celui du dessus. Rendre le focus ici
+           l'enverrait derriere une question encore posee, ou Entree activerait un controle de la page. Celui du
+           dessus heritait d'un element de ce conteneur, qui disparait : il herite donc de la cible d'origine. */
+        covering.previous = scope.previous;
+      } else if (scope.previous instanceof HTMLElement && scope.previous.isConnected) {
+        scope.previous.focus();
+      }
       scope.previous = null;
     },
   };
