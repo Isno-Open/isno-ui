@@ -5,7 +5,7 @@
 // s'ajoutent au registre par augmentation de module, pour que le compilateur refuse un nom qui n'est dessine
 // nulle part :
 //
-//   declare module '@isno-ui/icons' {
+//   declare module '#isno-ui/icons' {
 //     interface IconRegistry extends Record<AppIconName, true> {}
 //   }
 import symbols from './assets/icons.svg.txt?raw';

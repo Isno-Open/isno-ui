@@ -14,8 +14,7 @@
     "resolveJsonModule": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "jsx": "preserve",
-    "paths": { "@isno-ui/*": ["./src/*"] }
+    "jsx": "preserve"
   },
   "include": ["src/**/*.ts", "src/**/*.vue", "demo/**/*.ts", "demo/**/*.vue", "test/**/*.ts"]
 }

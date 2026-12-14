@@ -1,8 +1,8 @@
 // La couche HTTP et la comparaison de versions, sans boitier : fetch est remplace.
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { HTTP_FAILURE, HTTP_UNAUTHORIZED, json, poll, postWithReason, requireOk, whenUnauthorized } from '@isno-ui/lib/http';
-import { isNewer, withoutV } from '@isno-ui/lib/versions';
-import type { IconName } from '@isno-ui/icons';
+import { HTTP_FAILURE, HTTP_UNAUTHORIZED, json, poll, postWithReason, requireOk, whenUnauthorized } from '#isno-ui/lib/http';
+import { isNewer, withoutV } from '#isno-ui/lib/versions';
+import type { IconName } from '#isno-ui/icons';
 
 const reply = (status: number, body: string): Response => new Response(body, { status });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });

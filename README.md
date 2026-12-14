@@ -61,36 +61,45 @@ Ce qui est propre à un produit (ses écrans, son API, son logo, ses icônes mé
 git submodule add https://github.com/Isno-Open/isno-ui.git ui/shared
 ```
 
-L'application compile les sources elle-même : pas de paquet publié, pas de version de Vue en double.
-
-```ts
-// vite.config.ts
-resolve: {
-  alias: { '@isno-ui': fileURLToPath(new URL('./shared/src', import.meta.url)) },
-  dedupe: ['vue'],
-},
-```
+L'application compile les sources elle-même : pas de paquet publié, pas de version de Vue en double. Le chemin
+se déclare une seule fois, dans le champ `imports` du `package.json` de l'application, que Node, Vite et
+TypeScript (`moduleResolution: "bundler"`) lisent tous les trois. Un alias Vite doublé d'un `paths` TypeScript
+serait deux déclarations du même chemin, et Node ne lirait ni l'une ni l'autre : un script de construction qui
+importe les valeurs du domaine de l'application échouerait.
 
 ```jsonc
-// tsconfig.json
-"paths": { "@isno-ui/*": ["./shared/src/*"] }
+// package.json de l'application (ici, le sous-module est en ./shared)
+"imports": {
+  "#isno-ui/components/*": "./shared/src/components/*",
+  "#isno-ui/styles/*": "./shared/src/styles/*",
+  "#isno-ui/lib/*": "./shared/src/lib/*.ts",
+  "#isno-ui/*": "./shared/src/*.ts"
+}
+```
+
+```ts
+// vite.config.ts : une seule Vue, celle de l'application, même si shared/ a ses propres paquets installés
+resolve: { dedupe: ['vue'] },
 ```
 
 ```ts
 // main.ts
-import '@isno-ui/styles/tokens.css';
-import '@isno-ui/styles/base.css';
+import '#isno-ui/styles/tokens.css';
+import '#isno-ui/styles/base.css';
 // un composant
-import OpCard from '@isno-ui/components/OpCard.vue';
+import OpCard from '#isno-ui/components/OpCard.vue';
 ```
+
+Les modules sans composant (`kinds`, `texts`, `toast`, `lib/http`, `lib/versions`) se chargent aussi sous Node
+nu (`test/node-imports.ts`) ; `icons` non, ses dessins viennent par `?raw`, que seul Vite comprend.
 
 Une application ajoute ses icônes à celles d'isno-ui : ses symboles passent à `IconSprite`, et ses noms
 entrent au registre, pour que le compilateur refuse un nom qui n'est dessiné nulle part.
 
 ```ts
-import { ISNO_ICON } from '@isno-ui/icons';
+import { ISNO_ICON } from '#isno-ui/icons';
 const APP_ICON = { stove: 'stove' } as const;
-declare module '@isno-ui/icons' {
+declare module '#isno-ui/icons' {
   interface IconRegistry extends Record<(typeof APP_ICON)[keyof typeof APP_ICON], true> {}
 }
 export const ICON = { ...ISNO_ICON, ...APP_ICON } as const;
@@ -105,7 +114,7 @@ Le sous-module est figé sur un commit : mettre à jour isno-ui dans une applica
 npm ci
 npm run dev         # la page d'exemple (demo/) : chaque composant, sombre et clair
 npm run typecheck   # vue-tsc
-npm test            # vitest
+npm test            # vitest, puis les modules sans composant sous Node nu
 ```
 
 `typescript` est installé sous l'alias `@typescript/typescript6` : vue-tsc a besoin de l'API JavaScript de

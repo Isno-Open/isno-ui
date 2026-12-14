@@ -31,7 +31,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Types (vue-tsc)
         run: npm run typecheck
-      - name: Essais des composants (vitest)
+      - name: Essais des composants (vitest) et chargement sous Node nu
         run: npm test
       - name: Page d'exemple (vite build)
         run: npx vite build

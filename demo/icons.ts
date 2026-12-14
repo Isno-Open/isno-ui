@@ -1,11 +1,11 @@
 // Ce que fait une application pour ajouter ses icones : ses symboles (passes a IconSprite) et leurs noms, ajoutes
 // au registre d'isno-ui. Ici, une seule : un poele, dessine pour l'exemple.
-import { ISNO_ICON } from '@isno-ui/icons';
+import { ISNO_ICON } from '#isno-ui/icons';
 
 const DEMO_ICON_NAMES = { stove: 'stove' } as const;
 type DemoIconName = (typeof DEMO_ICON_NAMES)[keyof typeof DEMO_ICON_NAMES];
 
-declare module '@isno-ui/icons' {
+declare module '#isno-ui/icons' {
   interface IconRegistry extends Record<DemoIconName, true> {}
 }
 
