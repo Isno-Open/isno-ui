@@ -290,6 +290,34 @@ describe('tuile, ecran plein et confirmation', () => {
     expect(document.activeElement).toBe(w.element);
     w.unmount(); behind.remove();
   });
+  it('un controle cache, inerte, replie ou hors du tour n\'est pas candidat au focus', async () => {
+    const behind = document.createElement('button');
+    document.body.appendChild(behind);
+    const w = mount(OpScreen, { attachTo: document.body, slots: { default: `
+      <button id="hidden-first" hidden>cache</button>
+      <button id="none" style="display:none">display none</button>
+      <button id="skipped" tabindex="-1">hors du tour</button>
+      <button id="off" disabled>inactif</button>
+      <div inert><button id="inert">inerte</button></div>
+      <details><summary id="summary">Détails</summary><button id="folded">replie</button></details>
+      <button id="real">vrai</button>
+      <div hidden><button id="hidden-last">cache en queue</button></div>` } });
+    await nextTick(); await nextTick();
+    const summary = w.find('#summary').element, real = w.find('#real').element;
+    /* Le focus entre sur le premier controle REEL, pas sur le bouton cache en tete. */
+    expect(document.activeElement).toBe(summary);
+    /* Le tour ne connait que les deux controles reels : du dernier on revient au premier, et inversement. */
+    if (real instanceof HTMLElement) real.focus();
+    expect(pressTab()).toBe(true);
+    expect(document.activeElement).toBe(summary);
+    expect(pressTab(true)).toBe(true);
+    expect(document.activeElement).toBe(real);
+    /* Un focus pose sur un controle hors du tour y est ramene. */
+    behind.focus();
+    expect(pressTab()).toBe(true);
+    expect(document.activeElement).toBe(summary);
+    w.unmount(); behind.remove();
+  });
   it('une confirmation par-dessus un ecran plein : elle seule repond, puis rend la main a l\'ecran', async () => {
     const screen = mount(OpScreen, { attachTo: document.body, slots: { default: '<button>Fermer</button>' } });
     const confirm = mount(OpConfirm, { attachTo: document.body });

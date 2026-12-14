@@ -13,12 +13,40 @@ import { nextTick, type Ref } from 'vue';
 
 const ESCAPE = 'Escape';
 const TAB = 'Tab';
-const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]';
 
 interface Scope { container: Ref<HTMLElement | null>; onEscape?: () => void; previous: Element | null }
 const scopes: Scope[] = [];
 
-const focusables = (scope: Scope): HTMLElement[] => Array.from(scope.container.value?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+/* Ce qui peut VRAIMENT recevoir le focus. Le selecteur ne suffit pas : un bouton dans une section repliee, sous
+   un element cache ou inerte, ou sorti du tour par tabindex, reste candidat. Lui donner le focus echoue en
+   silence : le focus resterait derriere, et le tour buterait sur lui. */
+function rendered(el: HTMLElement): boolean {
+  /* checkVisibility, quand le navigateur l'a, connait tout (display, visibility, content-visibility). */
+  if (typeof el.checkVisibility === 'function') return el.checkVisibility({ visibilityProperty: true });
+  for (let node: HTMLElement | null = el; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (style.display === 'none' || style.visibility === 'hidden') return false;
+  }
+  return true;
+}
+function canFocus(el: HTMLElement, container: HTMLElement): boolean {
+  /* Sorti du tour par l'auteur de la page. On lit l'attribut : la propriete tabIndex d'un <summary> n'est pas
+     la meme d'un moteur a l'autre. */
+  const declared = el.getAttribute('tabindex');
+  if (declared !== null && Number(declared) < 0) return false;
+  for (let node: HTMLElement | null = el; node && node !== container.parentElement; node = node.parentElement) {
+    if (node.hidden || node.hasAttribute('inert')) return false;
+    /* Dans un <details> replie, seul son <summary> reste atteignable. */
+    const parent: HTMLElement | null = node.parentElement;
+    if (parent instanceof HTMLDetailsElement && !parent.open && !(node.tagName === 'SUMMARY' && node === parent.querySelector(':scope > summary'))) return false;
+  }
+  return rendered(el);
+}
+function focusables(scope: Scope): HTMLElement[] {
+  const container = scope.container.value;
+  return container ? Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(el => canFocus(el, container)) : [];
+}
 
 function onKey(e: KeyboardEvent): void {
   const scope = scopes.at(-1);
