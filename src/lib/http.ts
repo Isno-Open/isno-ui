@@ -18,14 +18,27 @@ export interface OkReply { ok?: number; err?: string }
 let onUnauthorized: () => void = () => {};
 export function whenUnauthorized(callback: () => void): void { onUnauthorized = callback; }
 
+/* Le corps JSON d'une reponse, pris pour le type T qu'annonce l'appelant. Rien ne le verifie a l'execution : le
+   contrat est tenu par les types de l'application (et ses fausses donnees, verifiees contre eux). C'est le seul
+   endroit ou il est admis. Un corps vide, ou qui n'est pas du JSON, vaut {}. Un corps qui n'a pas pu etre lu
+   (requete abandonnee par son delai, connexion coupee) est un echec, sauf en mode tolerant : {} passerait sinon
+   pour une reponse.
+   JSON.parse et non Response.json(), dont le type change selon les definitions chargees (any pour le DOM, unknown
+   pour Node) : le module se verifie de meme dans le navigateur et sous Node (tsconfig.node.json). */
+async function readJson<T>(r: Response, tolerant: boolean): Promise<T> {
+  const text = await r.text().catch(e => (tolerant ? '' : Promise.reject(e)));
+  try { return JSON.parse(text || EMPTY_JSON); } catch (e) {
+    if (e instanceof SyntaxError) return JSON.parse(EMPTY_JSON);
+    throw e;
+  }
+}
+const EMPTY_JSON = '{}';
+
 export function json<T>(url: string, options?: RequestInit): Promise<T> {
   return fetch(url, options).then(r => {
     if (r.status === HTTP_UNAUTHORIZED) { onUnauthorized(); return Promise.reject(HTTP_UNAUTHORIZED); }
     if (!r.ok) return Promise.reject(r.status);
-    /* Un corps qui n'est pas du JSON (reponse sans corps) vaut {}. Un corps qui n'a pas pu etre lu (requete
-       abandonnee par son delai, connexion coupee) est un echec : {} passerait pour une reponse. */
-    const parsed: Promise<T> = r.json().catch(e => (e instanceof SyntaxError ? {} : Promise.reject(e)));
-    return parsed;
+    return readJson<T>(r, false);
   });
 }
 /* Corps JSON : le firmware lit le corps brut. Sans corps : POST vide. */
@@ -36,7 +49,7 @@ export function post<T = OkReply>(url: string, body?: unknown): Promise<T> {
 export async function postWithReason<T extends OkReply = OkReply>(url: string, body: unknown): Promise<T> {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (r.status === HTTP_UNAUTHORIZED) { onUnauthorized(); return Promise.reject(HTTP_UNAUTHORIZED); }
-  const d: T = await r.json().catch(() => ({}));
+  const d = await readJson<T>(r, true);
   return r.ok && d.ok !== 0 ? d : Promise.reject(d.err || `HTTP ${r.status}`);
 }
 export const wait = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));

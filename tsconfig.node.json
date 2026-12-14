@@ -12,5 +12,5 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["vite.config.ts"]
+  "include": ["vite.config.ts", "test/node-imports.ts", "src/kinds.ts", "src/texts.ts", "src/toast.ts", "src/lib/**/*.ts"]
 }
