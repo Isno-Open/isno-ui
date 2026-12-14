@@ -253,6 +253,60 @@ describe('tuile, ecran plein et confirmation', () => {
     expect(await answer).toBe(false);
     opener.remove();
   });
+  const pressTab = (shiftKey = false): boolean => {
+    const e = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+    document.dispatchEvent(e);
+    return e.defaultPrevented;
+  };
+  it('OpScreen garde le clavier : Tab depuis un bouton de la page derriere revient dans l\'ecran', async () => {
+    const behind = document.createElement('button');
+    document.body.appendChild(behind);
+    behind.focus();
+    const w = mount(OpScreen, { attachTo: document.body, slots: { default: '<p>Le boîtier redémarre.</p><a href="#x">Adresse</a><button>Fermer</button>' } });
+    await nextTick(); await nextTick();
+    const [link, close] = [w.find('a').element, w.find('button').element];
+    expect(document.activeElement).toBe(link);
+    behind.focus();
+    expect(pressTab()).toBe(true);
+    expect(document.activeElement).toBe(link);
+    close.focus();
+    expect(pressTab()).toBe(true);
+    expect(document.activeElement).toBe(link);
+    w.unmount();
+    expect(document.activeElement).toBe(behind);
+    /* Ecran ferme : Tab n'est plus retenu. */
+    expect(pressTab()).toBe(false);
+    behind.remove();
+  });
+  it('OpScreen sans rien d\'activable prend le focus lui-meme, et Tab ne mene nulle part', async () => {
+    const behind = document.createElement('button');
+    document.body.appendChild(behind);
+    behind.focus();
+    const w = mount(OpScreen, { attachTo: document.body, props: { spinner: true }, slots: { default: '<p>Le boîtier redémarre.</p>' } });
+    await nextTick(); await nextTick();
+    expect(document.activeElement).toBe(w.element);
+    behind.focus();
+    expect(pressTab()).toBe(true);
+    expect(document.activeElement).toBe(w.element);
+    w.unmount(); behind.remove();
+  });
+  it('une confirmation par-dessus un ecran plein : elle seule repond, puis rend la main a l\'ecran', async () => {
+    const screen = mount(OpScreen, { attachTo: document.body, slots: { default: '<button>Fermer</button>' } });
+    const confirm = mount(OpConfirm, { attachTo: document.body });
+    await nextTick(); await nextTick();
+    const close = screen.find('button').element;
+    expect(document.activeElement).toBe(close);
+    const answer = ask('Sûr ?', '', 'Oui');
+    await nextTick(); await nextTick();
+    expect(document.activeElement?.textContent).toBe(uiTexts.cancel);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(await answer).toBe(false);
+    await nextTick();
+    /* L'ecran plein reprend le clavier : Echap ne le ferme pas, Tab y reste. */
+    expect(document.activeElement).toBe(close);
+    expect(pressTab()).toBe(true);
+    confirm.unmount(); screen.unmount();
+  });
   it('la boite se borne a la hauteur de l\'ecran et defile', () => {
     const source = readFileSync(join(import.meta.dirname, '../src/components/OpConfirm.vue'), 'utf8');
     expect(source).toMatch(/\.veil\{[^}]*overflow:auto/);

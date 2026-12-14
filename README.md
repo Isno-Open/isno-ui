@@ -40,6 +40,8 @@ détachés tels quels : même rendu, mêmes classes.
   À propos, Cloud, Programmations) et le registre des noms.
 - `src/nav.ts` : ce que reçoivent les onglets et les sections (`TabItem`, `SubtabItem`).
 - `src/toast.ts` : le message bref (`toast('Enregistré')`).
+- `src/focus.ts` : garder le clavier dans ce qui masque la page (`useFocusScope`), pour `OpConfirm` et `OpScreen` :
+  le focus y entre, Tab y reste, et il revient ensuite à qui l'avait.
 - `src/ask.ts` : la question à deux réponses, posée dans la page (`await ask(titre, texte, geste, danger)`), que
   `OpConfirm` affiche. Elle remplace `confirm()`, interdit.
 - `src/texts.ts` : les textes que les composants écrivent eux-mêmes, en français par défaut, remplaçables
