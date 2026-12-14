@@ -17,7 +17,7 @@ import type { Layer } from './kinds';
 
 const ESCAPE = 'Escape';
 const TAB = 'Tab';
-const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]';
+const FOCUSABLE = 'a[href],button,input,select,textarea,summary,[tabindex]';
 
 interface Scope { container: Ref<HTMLElement | null>; layer: Layer; onEscape?: () => void; last: HTMLElement | null }
 /* La pile des conteneurs affiches, le dernier arrive au-dessus, et qui avait le focus avant le premier. */
@@ -52,6 +52,9 @@ function canFocus(el: HTMLElement, container: HTMLElement): boolean {
      la meme d'un moteur a l'autre. */
   const declared = el.getAttribute('tabindex');
   if (declared !== null && Number(declared) < 0) return false;
+  /* Inactif, lui-meme ou par un <fieldset disabled> qui le contient : c'est ce que dit :disabled, la ou un
+     attribut [disabled] ne voit que l'element. */
+  if (el.matches(':disabled') || el.closest('fieldset[disabled]')) return false;
   for (let node: HTMLElement | null = el; node && node !== container.parentElement; node = node.parentElement) {
     if (node.hidden || node.hasAttribute('inert')) return false;
     /* Dans un <details> replie, seul son <summary> reste atteignable. */
@@ -65,14 +68,38 @@ function focusables(scope: Scope): HTMLElement[] {
   return container ? Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(el => canFocus(el, container)) : [];
 }
 
+/* Donne le focus au premier candidat qui le PREND, sinon au conteneur. Le filtre ci-dessus ecarte ce qu'on sait
+   infocalisable ; cette verification couvre le reste. Un candidat dont le focus() ne fait rien, pour une raison
+   qu'on n'a pas prevue, ne peut donc ni laisser le focus dehors ni arreter le tour : on passe au suivant. */
+function focusFirstTaker(candidates: readonly HTMLElement[], container: HTMLElement): void {
+  for (const candidate of candidates) {
+    candidate.focus();
+    if (document.activeElement === candidate) return;
+  }
+  container.focus();
+}
+
 /* Garder le focus dans le conteneur du dessus : sur ce qui l'avait la derniere fois s'il est toujours la,
    sinon sur son premier controle, sinon sur le conteneur lui-meme. */
 function focusInto(scope: Scope): void {
   const container = scope.container.value;
   if (!container?.isConnected) return;
   const inside = focusables(scope);
-  const target = scope.last && inside.includes(scope.last) ? scope.last : (inside[0] ?? container);
-  target.focus();
+  const remembered = scope.last && inside.includes(scope.last) ? [scope.last] : [];
+  focusFirstTaker([...remembered, ...inside], container);
+}
+
+/* Tab et Maj+Tab : le tour se fait ICI, pas par le navigateur. On part du controle qui a le focus et on avance
+   (ou on recule) en boucle jusqu'au premier qui prend le focus. Laisser le navigateur passer au suivant, c'etait
+   le laisser sortir du conteneur des que le dernier candidat se revelait infocalisable. */
+function moveFocus(scope: Scope, container: HTMLElement, backward: boolean): void {
+  const inside = focusables(scope);
+  const from = document.activeElement instanceof HTMLElement ? inside.indexOf(document.activeElement) : -1;
+  /* Hors du tour (focus sur le conteneur, ou parti ailleurs) : Tab mene au premier, Maj+Tab au dernier. */
+  const start = from === -1 ? (backward ? 0 : inside.length - 1) : from;
+  const ordered = inside.map((_, k) => inside[(((start + (backward ? -1 - k : 1 + k)) % inside.length) + inside.length) % inside.length])
+    .filter((el): el is HTMLElement => el !== undefined);
+  focusFirstTaker(ordered, container);
 }
 
 function onKey(e: KeyboardEvent): void {
@@ -81,14 +108,10 @@ function onKey(e: KeyboardEvent): void {
   if (!scope || !container) return;
   if (e.key === ESCAPE) { if (scope.onEscape) { e.preventDefault(); scope.onEscape(); } return; }
   if (e.key !== TAB) return;
-  const inside = focusables(scope), first = inside[0], last = inside.at(-1);
-  /* Rien d'activable dedans (un simple message d'attente) : Tab ne mene nulle part, surtout pas derriere. */
-  if (!first || !last) { e.preventDefault(); container.focus(); return; }
-  const at = document.activeElement instanceof HTMLElement ? inside.indexOf(document.activeElement) : -1;
-  const leaving = at === -1 || (e.shiftKey ? at === 0 : at === inside.length - 1);
-  if (!leaving) return;
+  /* Toujours retenu : rien d'activable dedans (un simple message d'attente), et Tab ne mene nulle part,
+     surtout pas derriere. */
   e.preventDefault();
-  (e.shiftKey ? last : first).focus();
+  moveFocus(scope, container, e.shiftKey);
 }
 
 /* L'INVARIANT, tenu ici et nulle part ailleurs : tant qu'un conteneur est sur la pile, le focus ne peut pas

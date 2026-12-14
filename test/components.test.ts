@@ -1,7 +1,7 @@
 // Les composants tels qu'une application les monte : ce qu'ils affichent, ce qu'ils emettent, et la forme qui ne
 // depend pas du contenu.
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { enableAutoUnmount, mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,6 +28,10 @@ import OpTile from '#isno-ui/components/OpTile.vue';
 import OpScreen from '#isno-ui/components/OpScreen.vue';
 import OpConfirm from '#isno-ui/components/OpConfirm.vue';
 import { ask, askState } from '#isno-ui/ask';
+
+/* Tout composant monte par un essai est demonte a sa fin : un conteneur reste monte par un essai qui echoue
+   garderait le clavier, et ferait echouer les suivants a sa place. */
+enableAutoUnmount(afterEach);
 
 const FRENCH = { ...uiTexts };
 afterEach(() => { setUiTexts(FRENCH); vi.useRealTimers(); });
@@ -205,9 +209,9 @@ describe('tuile, ecran plein et confirmation', () => {
       return e.defaultPrevented;
     };
     expect(document.activeElement).toBe(cancel);
-    /* Du premier bouton au second : le navigateur le fait seul, on ne l'empeche pas. */
-    expect(tab()).toBe(false);
-    yes?.focus();
+    /* Du premier bouton au second : le tour se fait dans le module, pas par le navigateur. */
+    expect(tab()).toBe(true);
+    expect(document.activeElement).toBe(yes);
     /* Du dernier, Tab sortirait de la boite : il revient au premier. */
     expect(tab()).toBe(true);
     expect(document.activeElement).toBe(cancel);
@@ -289,6 +293,43 @@ describe('tuile, ecran plein et confirmation', () => {
     expect(pressTab()).toBe(true);
     expect(document.activeElement).toBe(w.element);
     w.unmount(); behind.remove();
+  });
+  it('un candidat qui ne prend pas le focus, pour une raison non prevue, est saute : ni focus dehors, ni tour bloque', async () => {
+    /* Des boutons « sourds » : leur focus() ne fait rien, et aucun filtre ne peut le deviner. Seule la
+       verification de qui a le focus apres coup les ecarte. */
+    const native = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function (this: HTMLElement, ...args: Parameters<typeof native>): void {
+      if (!this.hasAttribute('data-deaf')) native.apply(this, args);
+    };
+    try {
+      const behind = document.createElement('button');
+      document.body.appendChild(behind);
+      behind.focus();
+      const w = mount(OpScreen, { attachTo: document.body, slots: { default:
+        '<button data-deaf id="deaf-first">sourd</button><button id="b">B</button><button data-deaf id="deaf-middle">sourd</button><button id="d">D</button><button data-deaf id="deaf-last">sourd</button>' } });
+      await nextTick(); await nextTick();
+      const b = w.find('#b').element, d = w.find('#d').element;
+      /* Le focus entre sur le premier qui le PREND, pas sur le sourd en tete. */
+      expect(document.activeElement).toBe(b);
+      /* Tab saute le sourd du milieu, puis celui de queue et celui de tete. */
+      expect(pressTab()).toBe(true);
+      expect(document.activeElement).toBe(d);
+      expect(pressTab()).toBe(true);
+      expect(document.activeElement).toBe(b);
+      expect(pressTab(true)).toBe(true);
+      expect(document.activeElement).toBe(d);
+      w.unmount(); behind.remove();
+      /* Aucun candidat ne prend le focus : c'est le conteneur qui le recoit, jamais la page derriere. */
+      const outside = document.createElement('button');
+      document.body.appendChild(outside);
+      outside.focus();
+      const mute = mount(OpScreen, { attachTo: document.body, slots: { default: '<button data-deaf>sourd</button><button data-deaf>sourd</button>' } });
+      await nextTick(); await nextTick();
+      expect(document.activeElement).toBe(mute.element);
+      expect(pressTab()).toBe(true);
+      expect(document.activeElement).toBe(mute.element);
+      mute.unmount(); outside.remove();
+    } finally { HTMLElement.prototype.focus = native; }
   });
   it('ouverts dans la meme mise a jour, la confirmation tient le clavier quel que soit l\'ordre : elle est affichee devant', async () => {
     for (const confirmFirst of [true, false]) {
@@ -413,6 +454,7 @@ describe('tuile, ecran plein et confirmation', () => {
   /* Les controles qui ne peuvent PAS recevoir le focus, places en tete, au milieu et en queue : chacun, s'il
      etait compte, deviendrait le premier ou le dernier du tour, ou y arreterait le focus. */
   const HIDDEN_CONTROLS = `
+      <fieldset disabled><button id="fieldset-first">inactif par son groupe</button></fieldset>
       <button id="hidden-first" hidden>cache</button>
       <button id="none-first" style="display:none">display none</button>
       <button id="skipped" tabindex="-1">hors du tour</button>
@@ -423,7 +465,8 @@ describe('tuile, ecran plein et confirmation', () => {
       <details><summary id="last-summary">Autres</summary><button id="folded-last">replie en queue</button></details>
       <div hidden><button id="hidden-last">cache en queue</button></div>
       <div style="visibility:hidden"><button id="invisible-last">invisible en queue</button></div>
-      <button id="none-last" style="display:none">display none en queue</button>`;
+      <button id="none-last" style="display:none">display none en queue</button>
+      <fieldset disabled><input id="fieldset-last"></fieldset>`;
   async function expectOnlyRealControls(): Promise<void> {
     const behind = document.createElement('button');
     document.body.appendChild(behind);
@@ -433,9 +476,12 @@ describe('tuile, ecran plein et confirmation', () => {
     const first = el('summary'), real = el('real'), last = el('last-summary');
     /* Le focus entre sur le premier controle REEL, pas sur un bouton cache en tete. */
     expect(document.activeElement).toBe(first);
-    /* Du milieu, Tab n'est pas retenu : le navigateur passe seul au suivant. */
+    /* Du milieu, Tab passe au controle REEL suivant, en sautant ceux qui ne peuvent pas recevoir le focus. */
     real.focus();
-    expect(pressTab()).toBe(false);
+    expect(pressTab()).toBe(true);
+    expect(document.activeElement).toBe(last);
+    expect(pressTab(true)).toBe(true);
+    expect(document.activeElement).toBe(real);
     /* Le dernier du tour est le resume de la section repliee, pas le bouton qu'elle cache ni ceux d'apres. */
     last.focus();
     expect(pressTab()).toBe(true);
