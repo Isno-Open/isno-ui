@@ -12,6 +12,13 @@ export type Tone = ValueOf<typeof TONE>;
 export const BUTTON = { normal: 'normal', primary: 'primary', ghost: 'ghost', danger: 'danger' } as const;
 export type ButtonVariant = ValueOf<typeof BUTTON>;
 
+/* Les couches de ce qui MASQUE la page, de la plus basse a la plus haute. La valeur est le z-index du composant,
+   et c'est aussi sa priorite au clavier (focus.ts) : ce qui est affiche devant est ce qui tient le focus. Les
+   deux se lisent ici, pour qu'ils ne puissent pas se contredire. Une confirmation passe devant un ecran plein :
+   on peut poser une question pendant une attente. */
+export const LAYER = { screen: 55, confirm: 60 } as const;
+export type Layer = ValueOf<typeof LAYER>;
+
 /* Theme de l'interface (attribut data-theme de <html>, voir styles/tokens.css). */
 export const THEME = { dark: 'dark', light: 'light' } as const;
 export type Theme = ValueOf<typeof THEME>;

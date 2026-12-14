@@ -17,6 +17,14 @@ describe('regles', () => {
     const offending = sources(SRC).filter(f => /@import\s+url|@font-face|fonts\.googleapis/.test(readFileSync(f, 'utf8')));
     expect(offending).toEqual([]);
   });
+  it('un composant qui tient le clavier ne fixe pas sa couche lui-meme : elle vient de LAYER', () => {
+    /* La couche decide a la fois de ce qui est affiche devant et de qui tient le focus. Un z-index ecrit dans
+       le style d'un de ces composants pourrait contredire LAYER sans que rien ne casse. */
+    const holders = sources(SRC).filter(f => /useFocusScope\(/.test(readFileSync(f, 'utf8')) && f.endsWith('.vue'));
+    expect(holders.length).toBeGreaterThan(0);
+    expect(holders.filter(f => /z-index\s*:/.test(readFileSync(f, 'utf8')))).toEqual([]);
+    for (const f of holders) expect(readFileSync(f, 'utf8')).toMatch(/zIndex: LAYER\.\w+/);
+  });
   it('aucun composant ne remonte vers l\'application qui le consomme', () => {
     const offending = sources(SRC).filter(f => /from '(\.\.\/){2,}/.test(readFileSync(f, 'utf8')));
     expect(offending).toEqual([]);
