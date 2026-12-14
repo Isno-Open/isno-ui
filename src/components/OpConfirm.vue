@@ -9,7 +9,7 @@
 //
 // Sur un ecran bas (telephone couche, texte agrandi) le voile defile et la boite se borne a la hauteur de
 // l'ecran : les boutons restent atteignables.
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { BUTTON } from '../kinds';
 import { askState } from '../ask';
 import { uiTexts } from '../texts';
@@ -40,19 +40,33 @@ function listen(on: boolean): void {
   if (on) document.addEventListener('keydown', onKey); else document.removeEventListener('keydown', onKey);
 }
 
-watch(() => askState.question, async (now, before) => {
-  if (now && !before) {
-    previous = document.activeElement;
-    listen(true);
-    await nextTick();
-    buttons()[0]?.focus();
-  } else if (!now && before) {
-    listen(false);
-    if (previous instanceof HTMLElement) previous.focus();
-    previous = null;
-  }
+/* La boite prend la main : elle retient qui avait le focus, ecoute le clavier, et met le focus sur « Annuler ». */
+let open = false;
+async function takeOver(): Promise<void> {
+  if (open) return;
+  open = true;
+  previous = document.activeElement;
+  listen(true);
+  await nextTick();
+  buttons()[0]?.focus();
+}
+/* Elle la rend : plus d'ecoute, et le focus revient a qui l'avait. */
+function release(): void {
+  if (!open) return;
+  open = false;
+  listen(false);
+  if (previous instanceof HTMLElement) previous.focus();
+  previous = null;
+}
+
+watch(() => askState.question, (now, before) => {
+  if (now && !before) void takeOver();
+  else if (!now && before) release();
 });
-onBeforeUnmount(() => listen(false));
+/* Une question posee AVANT que la boite soit montee (au demarrage de l'application) : le watch ne la voit pas
+   arriver, puisqu'elle est deja la. On la prend au montage. */
+onMounted(() => { if (askState.question) void takeOver(); });
+onBeforeUnmount(release);
 </script>
 
 <template>

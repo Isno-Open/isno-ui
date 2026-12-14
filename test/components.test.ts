@@ -222,6 +222,37 @@ describe('tuile, ecran plein et confirmation', () => {
     expect(await answer).toBe(false);
     w.unmount(); behind.remove();
   });
+  it('une question posee avant le montage est prise au montage : focus, Echap, et rendu du focus', async () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const answer = ask('Mettre à jour ?', '', 'Mettre à jour');
+    const w = mount(OpConfirm, { attachTo: document.body });
+    await nextTick(); await nextTick();
+    expect(w.find('h2').text()).toBe('Mettre à jour ?');
+    expect(document.activeElement?.textContent).toBe(uiTexts.cancel);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(await answer).toBe(false);
+    await nextTick();
+    expect(document.activeElement).toBe(opener);
+    w.unmount(); opener.remove();
+  });
+  it('demontee pendant qu\'une question attend, la boite rend le clavier et le focus', async () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const w = mount(OpConfirm, { attachTo: document.body });
+    const answer = ask('Un ?', '', 'Oui');
+    await nextTick(); await nextTick();
+    w.unmount();
+    expect(document.activeElement).toBe(opener);
+    /* Plus personne n'ecoute : Echap ne repond pas a la question, qui attend toujours. */
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(askState.question).not.toBeNull();
+    askState.question?.answer(false);
+    expect(await answer).toBe(false);
+    opener.remove();
+  });
   it('la boite se borne a la hauteur de l\'ecran et defile', () => {
     const source = readFileSync(join(import.meta.dirname, '../src/components/OpConfirm.vue'), 'utf8');
     expect(source).toMatch(/\.veil\{[^}]*overflow:auto/);
