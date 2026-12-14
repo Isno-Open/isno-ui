@@ -45,6 +45,13 @@ describe('actions et etats', () => {
     expect(w.classes()).toContain(BUTTON.primary);
     expect(w.attributes('type')).toBe('submit');
   });
+  it('OpButton avec href : un lien vers un autre site, dans un nouvel onglet, avec la forme du bouton', () => {
+    const w = mount(OpButton, { props: { variant: BUTTON.primary, href: 'https://example.org' }, slots: { default: 'Voir' } });
+    expect(w.element.tagName).toBe('A');
+    expect(w.attributes('target')).toBe('_blank');
+    expect(w.attributes('rel')).toBe('noopener');
+    expect(w.classes()).toEqual(mount(OpButton, { props: { variant: BUTTON.primary } }).classes());
+  });
   it('OpBadge porte son ton', () => {
     expect(mount(OpBadge, { props: { tone: TONE.danger } }).classes()).toContain(TONE.danger);
   });
