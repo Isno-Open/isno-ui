@@ -318,6 +318,25 @@ describe('tuile, ecran plein et confirmation', () => {
       confirm.unmount(); opener.remove();
     }
   });
+  it('a couche egale, le plus recent est devant : deux ecrans pleins, le second tient le clavier', async () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const first = mount(OpScreen, { attachTo: document.body, slots: { default: '<button>Premier</button>' } });
+    await nextTick(); await nextTick();
+    const second = mount(OpScreen, { attachTo: document.body, slots: { default: '<button>Second</button>' } });
+    await nextTick(); await nextTick();
+    expect(document.activeElement?.textContent).toBe('Second');
+    /* Un focus pose dans le premier, derriere, est ramene dans le second. */
+    const behind = first.find('button').element;
+    if (behind instanceof HTMLElement) behind.focus();
+    expect(document.activeElement?.textContent).toBe('Second');
+    second.unmount();
+    expect(document.activeElement?.textContent).toBe('Premier');
+    first.unmount();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
   it('un ecran plein qui s\'ouvre PENDANT une confirmation passe derriere elle : Echap refuse toujours', async () => {
     const opener = document.createElement('button');
     document.body.appendChild(opener);
