@@ -170,6 +170,25 @@ describe('tuile, ecran plein et confirmation', () => {
     expect(await answer).toBe(true);
     expect(askState.question).toBeNull();
   });
+  it('Echap refuse, depuis le bouton qui a pose la question, et le focus lui revient', async () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    const w = mount(OpConfirm, { attachTo: document.body });
+    opener.focus();
+    const answer = ask('Supprimer ?', '', 'Supprimer', true);
+    await nextTick(); await nextTick();
+    /* Le focus est entre dans la boite, sur « Annuler ». */
+    expect(document.activeElement?.textContent).toBe(uiTexts.cancel);
+    /* Echap part du document, comme quand le focus est ailleurs que dans la boite. */
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(await answer).toBe(false);
+    await nextTick();
+    expect(document.activeElement).toBe(opener);
+    /* Question fermee : Echap ne repond plus a rien, et une nouvelle question n'herite pas de l'ancienne. */
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(askState.question).toBeNull();
+    w.unmount(); opener.remove();
+  });
   it('ask : Annuler refuse, et une seconde question refuse la premiere', async () => {
     const w = mount(OpConfirm);
     const first = ask('Un ?', '', 'Oui');
