@@ -266,8 +266,8 @@ describe('tuile, ecran plein et confirmation', () => {
     await nextTick(); await nextTick();
     const [link, close] = [w.find('a').element, w.find('button').element];
     expect(document.activeElement).toBe(link);
+    /* Un focus pose derriere (par un clic, par le code) est ramene AUSSITOT dans l'ecran, sans attendre Tab. */
     behind.focus();
-    expect(pressTab()).toBe(true);
     expect(document.activeElement).toBe(link);
     close.focus();
     expect(pressTab()).toBe(true);
@@ -289,6 +289,57 @@ describe('tuile, ecran plein et confirmation', () => {
     expect(pressTab()).toBe(true);
     expect(document.activeElement).toBe(w.element);
     w.unmount(); behind.remove();
+  });
+  it('ecran plein et confirmation ouverts dans la meme mise a jour : a la fermeture de l\'une, le focus va dans l\'autre', async () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    /* Les deux prennent la main avant le moindre rendu : aucune n'a encore le focus quand l'autre arrive. */
+    const answer = ask('Sûr ?', '', 'Oui');
+    const confirm = mount(OpConfirm, { attachTo: document.body });
+    const screen = mount(OpScreen, { attachTo: document.body, slots: { default: '<button>Fermer</button>' } });
+    await nextTick(); await nextTick();
+    const close = screen.find('button').element;
+    /* L'ecran plein est arrive le dernier : il est au-dessus, le focus est chez lui. */
+    expect(document.activeElement).toBe(close);
+    screen.unmount();
+    /* Il se ferme : le focus va dans la confirmation qui reste, pas derriere elle. */
+    expect(document.activeElement?.textContent).toBe(uiTexts.cancel);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(await answer).toBe(false);
+    await nextTick();
+    /* Plus personne : le focus revient a qui l'avait avant les deux. */
+    expect(document.activeElement).toBe(opener);
+    confirm.unmount(); opener.remove();
+  });
+  it('la confirmation se ferme par-dessus un ecran plein ouvert en meme temps : le focus va dans l\'ecran', async () => {
+    const opener = document.createElement('button');
+    document.body.appendChild(opener);
+    opener.focus();
+    const screen = mount(OpScreen, { attachTo: document.body, slots: { default: '<button>Fermer</button>' } });
+    const confirm = mount(OpConfirm, { attachTo: document.body });
+    const answer = ask('Sûr ?', '', 'Oui');
+    await nextTick(); await nextTick();
+    expect(document.activeElement?.textContent).toBe(uiTexts.cancel);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(await answer).toBe(false);
+    await nextTick();
+    /* L'ecran plein reste ouvert : le focus est chez lui, pas sur le bouton de la page. */
+    expect(document.activeElement).toBe(screen.find('button').element);
+    screen.unmount();
+    expect(document.activeElement).toBe(opener);
+    confirm.unmount(); opener.remove();
+  });
+  it('un conteneur monte hors de la page ne tient rien, et ne masque pas celui qui est affiche', async () => {
+    const detached = mount(OpScreen, { slots: { default: '<button>hors page</button>' } });
+    const shown = mount(OpScreen, { attachTo: document.body, slots: { default: '<button>Fermer</button>' } });
+    const later = mount(OpScreen, { slots: { default: '<button>hors page aussi</button>' } });
+    await nextTick(); await nextTick();
+    const close = shown.find('button').element;
+    expect(document.activeElement).toBe(close);
+    expect(pressTab()).toBe(true);
+    expect(document.activeElement).toBe(close);
+    later.unmount(); detached.unmount(); shown.unmount();
   });
   it('un ecran plein qui disparait SOUS une confirmation lui laisse le focus, et lui transmet ou le rendre', async () => {
     const opener = document.createElement('button');

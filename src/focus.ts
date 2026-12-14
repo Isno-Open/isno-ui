@@ -3,20 +3,33 @@
 // pendant que le boitier redemarre, ou valider autre chose que la question posee.
 //
 // Une seule definition, pour OpConfirm et OpScreen :
-//   - a la prise en main, on retient qui avait le focus et on le met dans le conteneur ;
-//   - Tab et Maj+Tab tournent entre ses elements activables, et y ramenent un focus qui en serait sorti ;
+// sous UN invariant : tant qu'un conteneur est affiche, le focus ne peut pas etre hors de celui du dessus.
+//   - le focus entre dans le conteneur, et tout focus qui en sort y est ramene ;
+//   - Tab et Maj+Tab tournent entre ses elements activables ;
 //   - Echap appelle `onEscape`, si le conteneur en a un ;
-//   - a la restitution, le focus revient a qui l'avait.
-// Plusieurs conteneurs peuvent se superposer (une confirmation par-dessus un ecran plein) : seul le dernier
-// arrive repond au clavier, et il rend la main au precedent.
+//   - quand un conteneur se ferme, le focus va dans celui qui reste au-dessus ; quand le dernier se ferme, il
+//     revient a qui l'avait avant le premier.
+// Plusieurs conteneurs peuvent se superposer (une confirmation par-dessus un ecran plein), s'ouvrir dans la meme
+// mise a jour ou se fermer dans n'importe quel ordre : c'est l'invariant qui decide, pas un cas par cas.
 import { nextTick, type Ref } from 'vue';
 
 const ESCAPE = 'Escape';
 const TAB = 'Tab';
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]';
 
-interface Scope { container: Ref<HTMLElement | null>; onEscape?: () => void; previous: Element | null }
+interface Scope { container: Ref<HTMLElement | null>; onEscape?: () => void; last: HTMLElement | null }
+/* La pile des conteneurs affiches, le dernier arrive au-dessus, et qui avait le focus avant le premier. */
 const scopes: Scope[] = [];
+let origin: Element | null = null;
+/* Le conteneur du dessus : le dernier arrive qui est DANS la page. Un conteneur monte hors de la page (jamais
+   attache, ou deja retire) ne tient rien : il ne doit ni repondre au clavier, ni masquer celui qui le peut. */
+function top(): Scope | undefined {
+  for (let i = scopes.length - 1; i >= 0; i--) {
+    const scope = scopes[i];
+    if (scope?.container.value?.isConnected) return scope;
+  }
+  return undefined;
+}
 
 /* Ce qui peut VRAIMENT recevoir le focus. Le selecteur ne suffit pas : un bouton dans une section repliee, sous
    un element cache ou inerte, ou sorti du tour par tabindex, reste candidat. Lui donner le focus echoue en
@@ -48,11 +61,20 @@ function focusables(scope: Scope): HTMLElement[] {
   return container ? Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(el => canFocus(el, container)) : [];
 }
 
+/* Garder le focus dans le conteneur du dessus : sur ce qui l'avait la derniere fois s'il est toujours la,
+   sinon sur son premier controle, sinon sur le conteneur lui-meme. */
+function focusInto(scope: Scope): void {
+  const container = scope.container.value;
+  if (!container?.isConnected) return;
+  const inside = focusables(scope);
+  const target = scope.last && inside.includes(scope.last) ? scope.last : (inside[0] ?? container);
+  target.focus();
+}
+
 function onKey(e: KeyboardEvent): void {
-  const scope = scopes.at(-1);
+  const scope = top();
   const container = scope?.container.value;
-  /* Seul un conteneur AFFICHE repond : une instance hors de la page ne touche pas au clavier. */
-  if (!scope || !container?.isConnected) return;
+  if (!scope || !container) return;
   if (e.key === ESCAPE) { if (scope.onEscape) { e.preventDefault(); scope.onEscape(); } return; }
   if (e.key !== TAB) return;
   const inside = focusables(scope), first = inside[0], last = inside.at(-1);
@@ -65,36 +87,58 @@ function onKey(e: KeyboardEvent): void {
   (e.shiftKey ? last : first).focus();
 }
 
+/* L'INVARIANT, tenu ici et nulle part ailleurs : tant qu'un conteneur est sur la pile, le focus ne peut pas
+   etre hors de celui du dessus. Tout focus qui en sort (un clic, un focus pose par le code, un autofocus, un
+   autre conteneur qui se ferme) y est ramene aussitot. */
+function onFocusIn(e: FocusEvent): void {
+  const scope = top();
+  const container = scope?.container.value;
+  if (!scope || !container) return;
+  const target = e.target;
+  if (target instanceof HTMLElement && container.contains(target)) { if (target !== container) scope.last = target; return; }
+  focusInto(scope);
+}
+
+function listen(on: boolean): void {
+  if (on) { document.addEventListener('keydown', onKey); document.addEventListener('focusin', onFocusIn); }
+  else { document.removeEventListener('keydown', onKey); document.removeEventListener('focusin', onFocusIn); }
+}
+
 /* Un conteneur qui garde le clavier. `container` doit pouvoir recevoir le focus (tabindex="-1") : c'est lui
    qui le prend quand il ne contient rien d'activable. */
 export function useFocusScope(container: Ref<HTMLElement | null>, onEscape?: () => void): { takeOver: () => Promise<void>; release: () => void } {
-  const scope: Scope = { container, onEscape, previous: null };
+  const scope: Scope = { container, onEscape, last: null };
   return {
     async takeOver() {
       if (scopes.includes(scope)) return;
-      scope.previous = document.activeElement;
-      if (scopes.length === 0) document.addEventListener('keydown', onKey);
+      /* Le premier conteneur retient qui avait le focus AVANT tout : c'est la seule cible de restitution, quand
+         le dernier s'en va. Deux conteneurs ouverts dans la meme mise a jour n'en retiennent donc qu'une. */
+      if (!top()) origin = document.activeElement;
+      if (scopes.length === 0) listen(true);
       scopes.push(scope);
       await nextTick();
-      if (!scopes.includes(scope)) return;   // rendu entre-temps
-      (focusables(scope)[0] ?? container.value)?.focus();
+      /* Le focus va dans le conteneur du dessus, qui n'est pas forcement celui-ci : un autre a pu arriver
+         dans la meme mise a jour. */
+      const above = top();
+      if (above) focusInto(above);
     },
     release() {
       const at = scopes.indexOf(scope);
       if (at === -1) return;
-      const covering = scopes[at + 1];
       scopes.splice(at, 1);
-      if (scopes.length === 0) document.removeEventListener('keydown', onKey);
-      if (covering) {
-        /* Ce conteneur etait RECOUVERT par un autre, toujours affiche (l'ecran plein disparait pendant qu'une
-           confirmation attend). Le focus ne bouge pas : il est dans celui du dessus. Rendre le focus ici
-           l'enverrait derriere une question encore posee, ou Entree activerait un controle de la page. Celui du
-           dessus heritait d'un element de ce conteneur, qui disparait : il herite donc de la cible d'origine. */
-        covering.previous = scope.previous;
-      } else if (scope.previous instanceof HTMLElement && scope.previous.isConnected) {
-        scope.previous.focus();
+      scope.last = null;
+      if (scopes.length === 0) listen(false);
+      const above = top();
+      if (above) {
+        /* Il reste un conteneur : le focus va (ou reste) dans celui du dessus. Un conteneur recouvert qui
+           disparait ne deplace donc rien, et celui du dessus qui se ferme rend la main a celui d'en dessous. */
+        const active = document.activeElement;
+        if (!(active instanceof HTMLElement && above.container.value?.contains(active))) focusInto(above);
+        return;
       }
-      scope.previous = null;
+      /* Plus personne dans la page : le focus revient a qui l'avait avant le premier conteneur. */
+      if (origin instanceof HTMLElement && origin.isConnected) origin.focus();
+      origin = null;
     },
   };
 }
