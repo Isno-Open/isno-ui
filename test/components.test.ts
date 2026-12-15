@@ -55,6 +55,29 @@ describe('actions et etats', () => {
     expect(w.classes()).toContain(BUTTON.primary);
     expect(w.attributes('type')).toBe('submit');
   });
+  it('OpButton avec href : un lien vers un autre site, dans un nouvel onglet, avec la forme du bouton', () => {
+    const w = mount(OpButton, { props: { variant: BUTTON.primary, href: 'https://example.org' }, slots: { default: 'Voir' } });
+    expect(w.element.tagName).toBe('A');
+    expect(w.attributes('target')).toBe('_blank');
+    expect(w.attributes('rel')).toBe('noopener');
+    expect(w.classes()).toEqual(mount(OpButton, { props: { variant: BUTTON.primary } }).classes());
+  });
+  it('OpButton avec href et disabled : le lien ne mene nulle part, et se montre desactive', () => {
+    const w = mount(OpButton, { props: { href: 'https://example.org', disabled: true }, slots: { default: 'Voir' } });
+    expect(w.element.tagName).toBe('A');
+    expect(w.attributes('href')).toBeUndefined();
+    expect(w.attributes('aria-disabled')).toBe('true');
+    expect(w.classes()).toContain('disabled');
+  });
+  it('OpButton avec href et disabled : un clic n\'atteint pas le parent, comme sur un bouton desactive', async () => {
+    let clicks = 0;
+    const w = mount(OpButton, { props: { href: 'https://example.org', disabled: true }, attrs: { onClick: () => { clicks++; } } });
+    await w.trigger('click');
+    expect(clicks).toBe(0);
+    await w.setProps({ disabled: false });
+    await w.trigger('click');
+    expect(clicks).toBe(1);
+  });
   it('OpBadge porte son ton', () => {
     expect(mount(OpBadge, { props: { tone: TONE.danger } }).classes()).toContain(TONE.danger);
   });
