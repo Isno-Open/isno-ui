@@ -59,6 +59,15 @@ describe('actions et etats', () => {
     expect(w.attributes('aria-disabled')).toBe('true');
     expect(w.classes()).toContain('disabled');
   });
+  it('OpButton avec href et disabled : un clic n\'atteint pas le parent, comme sur un bouton desactive', async () => {
+    let clicks = 0;
+    const w = mount(OpButton, { props: { href: 'https://example.org', disabled: true }, attrs: { onClick: () => { clicks++; } } });
+    await w.trigger('click');
+    expect(clicks).toBe(0);
+    await w.setProps({ disabled: false });
+    await w.trigger('click');
+    expect(clicks).toBe(1);
+  });
   it('OpBadge porte son ton', () => {
     expect(mount(OpBadge, { props: { tone: TONE.danger } }).classes()).toContain(TONE.danger);
   });

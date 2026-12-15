@@ -2,7 +2,7 @@
 import OpIcon from './OpIcon.vue';
 import { BUTTON, type ButtonVariant } from '../kinds';
 import type { IconName } from '../icons';
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   variant?: ButtonVariant;
   icon?: IconName;
   wide?: boolean;
@@ -12,11 +12,18 @@ withDefaults(defineProps<{
   href?: string;   // un lien vers un autre site, ouvert dans un nouvel onglet, avec l'apparence du bouton
   // disabled vaut aussi pour le lien : il perd son adresse (un <a> sans href ne s'ouvre ni au clic ni au clavier)
 }>(), { variant: BUTTON.normal, icon: undefined, type: 'button', href: undefined });
+// Un clic sur un lien desactive ne doit pas atteindre le parent, comme sur un <button disabled> : ce
+// gestionnaire passe avant celui que le parent pose (attribut transmis), et arrete la suite.
+function blockWhenDisabled(e: MouseEvent) {
+  if (!props.disabled) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+}
 </script>
 
 <template>
   <a v-if="href" :href="disabled ? undefined : href" target="_blank" rel="noopener" class="op-btn"
-     :class="[variant, { wide, small, disabled }]" :aria-disabled="disabled ? 'true' : undefined">
+     :class="[variant, { wide, small, disabled }]" :aria-disabled="disabled ? 'true' : undefined" @click="blockWhenDisabled">
     <OpIcon v-if="icon" :name="icon" size="1.15em" /><slot />
   </a>
   <button v-else :type="type" class="op-btn" :class="[variant, { wide, small }]" :disabled="disabled">
