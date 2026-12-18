@@ -2,7 +2,7 @@
 // page derriere ne doit pas etre atteignable au clavier. Sinon on peut, a l'aveugle, relancer une action
 // pendant que le boitier redemarre, ou valider autre chose que la question posee.
 //
-// Une seule definition, pour OpConfirm et OpScreen :
+// Une seule definition, pour OpConfirm, OpScreen et le panneau « Plus » d'OpTabs :
 // sous UN invariant : tant qu'un conteneur est affiche, le focus ne peut pas etre hors de celui du dessus.
 //   - le focus entre dans le conteneur, et tout focus qui en sort y est ramene ;
 //   - Tab et Maj+Tab tournent entre ses elements activables ;
