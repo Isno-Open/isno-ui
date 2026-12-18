@@ -2,7 +2,7 @@
 // La barre d'onglets principale : une barre en segments sur PC, et une barre fixe en bas de l'ecran sur
 // telephone (icone au-dessus du libelle). Sur telephone, au-dela de bottomLimit onglets, les derniers passent dans
 // un panneau « Plus » qui s'ouvre au-dessus de la barre : la barre garde des cibles larges et des libelles lisibles.
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import OpIcon from './OpIcon.vue';
 import type { TabItem } from '../nav';
 import { uiTexts } from '../texts';
@@ -15,6 +15,10 @@ const overflow = computed(() => props.tabs.slice(kept.value));
 const overflowActive = computed(() => overflow.value.some(t => t.id === props.active));
 const open = ref(false);
 function choose(id: Id): void { open.value = false; emit('choose', id); }
+/* Echap ferme le panneau « Plus ». */
+function onKey(e: KeyboardEvent): void { if (e.key === 'Escape') open.value = false; }
+watch(open, o => (o ? window.addEventListener('keydown', onKey) : window.removeEventListener('keydown', onKey)));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 </script>
 
 <template>
@@ -66,6 +70,9 @@ function choose(id: Id): void { open.value = false; emit('choose', id); }
   .tab .lbl{max-width:100%;overflow:hidden;text-overflow:ellipsis}
   .tab .long{display:none}
   .tab .short{display:inline}
+  /* Huit onglets sans bottomLimit : un peu plus serres, pour que les libelles tiennent avec une police large. */
+  .op-tabs:has(.tab:nth-child(8)):not(:has(.more)){gap:2px;padding-left:2px;padding-right:2px}
+  .op-tabs:has(.tab:nth-child(8)):not(:has(.more)) .tab{font-size:.56rem;letter-spacing:-.02em}
   .tab.extra{display:none}
   .more{display:flex}
   .dots{fill:currentColor}
@@ -78,4 +85,5 @@ function choose(id: Id): void { open.value = false; emit('choose', id); }
   .sheet-item.active{background:var(--accent-weak);color:var(--accent)}
   .sheet-item .badge-dot{position:static;margin-left:auto}
 }
+@media (max-width:380px){.op-tabs:not(:has(.more)) .tab{font-size:.55rem}}
 </style>
