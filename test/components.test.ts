@@ -5,7 +5,7 @@ import { enableAutoUnmount, mount } from '@vue/test-utils';
 import { defineComponent, h, nextTick, vShow, withDirectives } from 'vue';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BUTTON, THEME, TONE } from '#isno-ui/kinds';
+import { BUTTON, LAYER, THEME, TONE } from '#isno-ui/kinds';
 import { ISNO_ICON, ISNO_ICON_SYMBOLS } from '#isno-ui/icons';
 import { setUiTexts, uiTexts } from '#isno-ui/texts';
 import { toast, toastState } from '#isno-ui/toast';
@@ -106,6 +106,46 @@ describe('navigation', () => {
     await w.findAll('button')[1]?.trigger('click');
     expect(w.emitted('choose')).toEqual([['b']]);
   });
+  it('OpTabs sans bottomLimit : pas de bouton Plus', () => {
+    expect(mount(OpTabs, { props: { tabs, active: 'a' } }).find('.more').exists()).toBe(false);
+  });
+  it('OpTabs bottomLimit : les onglets en trop passent dans le panneau Plus', async () => {
+    const many = ['a', 'b', 'c', 'd', 'e', 'f'].map(id => ({ id, label: id.toUpperCase(), icon: ISNO_ICON.ota }));
+    const w = mount(OpTabs, { props: { tabs: many, active: 'f', bottomLimit: 4 } });
+    expect(w.findAll('.tab.extra').map(b => b.text())).toEqual(['D', 'E', 'F']);
+    const more = w.find('.more');
+    expect(more.text()).toBe(uiTexts.more);
+    expect(more.classes()).toContain('active');          // l'onglet ouvert est dans le panneau
+    await more.trigger('click');
+    expect(w.findAll('.sheet-item').map(b => b.text())).toEqual(['D', 'E', 'F']);
+    await w.findAll('.sheet-item')[0]?.trigger('click');
+    expect(w.emitted('choose')).toEqual([['d']]);
+    expect(w.find('.sheet').exists()).toBe(false);       // le choix referme le panneau
+  });
+  it('OpTabs : le panneau Plus garde le clavier, Echap le ferme et rend le focus au bouton Plus', async () => {
+    const many = ['a', 'b', 'c', 'd', 'e', 'f'].map(id => ({ id, label: id.toUpperCase(), icon: ISNO_ICON.ota }));
+    const w = mount(OpTabs, { attachTo: document.body, props: { tabs: many, active: 'a', bottomLimit: 4 } });
+    const more = w.find('.more').element as HTMLButtonElement;
+    more.focus();
+    await w.find('.more').trigger('click');
+    await nextTick(); await nextTick();
+    expect(w.find('.sheet-veil').attributes('style')).toContain(`z-index: ${LAYER.sheet}`);
+    const items = w.findAll('.sheet-item').map(b => b.element);
+    expect(document.activeElement).toBe(items[0]);
+    const tab = (shiftKey = false): void => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true })); };
+    tab(); expect(document.activeElement).toBe(items[1]);
+    tab(); tab(); expect(document.activeElement).toBe(items[0]);   // du dernier, Tab revient au premier
+    tab(true); expect(document.activeElement).toBe(items[2]);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await nextTick(); await nextTick();
+    expect(w.find('.sheet').exists()).toBe(false);
+    expect(document.activeElement).toBe(more);
+    /* Panneau ferme : Tab n'est plus retenu. */
+    const e = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    document.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(false);
+    w.unmount();
+  });
   it('OpSubtabs emet la section choisie', async () => {
     const w = mount(OpSubtabs, { props: { items: [{ id: 'x', label: 'X' }, { id: 'y', label: 'Y' }], active: 'x' } });
     await w.findAll('button')[1]?.trigger('click');
@@ -149,6 +189,17 @@ describe('cadre', () => {
   it('OpPill : actif ou non', () => {
     expect(mount(OpPill, { props: { on: true } }).classes()).toContain('on');
     expect(mount(OpPill, { props: { on: false } }).classes()).toContain('off');
+  });
+  it('OpPill : l\'icone seulement si on la donne, le libelle a part', () => {
+    expect(mount(OpPill, { props: { on: true }, slots: { default: 'Wi-Fi' } }).find('.pill-ico').exists()).toBe(false);
+    const w = mount(OpPill, { props: { on: true }, slots: { default: 'Wi-Fi', icon: '<svg />' } });
+    expect(w.find('.pill-ico svg').exists()).toBe(true);
+    expect(w.find('.lbl').text()).toBe('Wi-Fi');
+  });
+  it('OpHeader compactIndicators : la classe compact sur les indicateurs', () => {
+    const ind = (compactIndicators: boolean) => mount(OpHeader, { props: { title: 'T', theme: THEME.dark, compactIndicators } }).find('.indicators');
+    expect(ind(true).classes()).toContain('compact');
+    expect(ind(false).classes()).not.toContain('compact');
   });
   it('OpLogin : un mot de passe refuse se dit, un bon passe', async () => {
     const login = vi.fn(async (p: string) => p === 'bon');

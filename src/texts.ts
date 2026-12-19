@@ -9,6 +9,7 @@ export interface UiTexts {
   nothingToShow: string;       // OpTable, tableau vide
   remove: string;              // OpTagBox, croix d'une etiquette
   tabs: string;                // OpTabs, nom de la barre
+  more: string;                // OpTabs, bouton des onglets en trop sur telephone
   sections: string;            // OpSubtabs, nom de la barre
   status: string;              // OpHeader, nom des indicateurs
   logout: string;              // OpHeader
@@ -30,6 +31,7 @@ export const uiTexts: UiTexts = reactive({
   nothingToShow: 'Rien à afficher.',
   remove: 'Retirer',
   tabs: 'Onglets',
+  more: 'Plus',
   sections: 'Sections',
   status: 'État du boîtier',
   logout: 'Se déconnecter',

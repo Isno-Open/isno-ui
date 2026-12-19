@@ -10,7 +10,8 @@ withDefaults(defineProps<{
   tagline?: string;
   theme: Theme;
   canLogout?: boolean;       // le boitier est protege par mot de passe
-}>(), { tagline: '' });
+  compactIndicators?: boolean; // sur telephone, les indicateurs restent en icone + point (sinon caches)
+}>(), { tagline: '', compactIndicators: false });
 const emit = defineEmits<{ 'toggle-theme': []; logout: [] }>();
 </script>
 
@@ -23,7 +24,7 @@ const emit = defineEmits<{ 'toggle-theme': []; logout: [] }>();
         <div class="tag">{{ tagline }}</div>
       </div>
     </div>
-    <div class="indicators" :aria-label="uiTexts.status"><slot name="indicators" /></div>
+    <div class="indicators" :class="{ compact: compactIndicators }" :aria-label="uiTexts.status"><slot name="indicators" /></div>
     <div class="actions">
       <button v-if="canLogout" type="button" class="icon-btn" :title="uiTexts.logout" :aria-label="uiTexts.logout" @click="emit('logout')"><svg viewBox="0 0 24 24" class="sym" aria-hidden="true"><path d="M7.5 6.3a7.5 7.5 0 1 0 9 0M12 3.5v8" /></svg></button>
       <button type="button" class="icon-btn" :title="theme === THEME.dark ? uiTexts.toLight : uiTexts.toDark"
@@ -45,5 +46,14 @@ h1{font-size:1.3rem;font-weight:700;letter-spacing:-.02em}
 .icon-btn:hover{border-color:var(--accent-line)}
 .sym{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .sym .filled{fill:currentColor;stroke:none}
-@media (max-width:520px){.indicators{display:none}}
+@media (max-width:520px){
+  .indicators:not(.compact){display:none}
+  /* Compact : l'icone et le point, sans cadre ; le libelle reste pour les lecteurs d'ecran. */
+  .compact{gap:10px}
+  .compact :deep(.pill){gap:4px;padding:0;background:none;border:0;color:var(--muted)}
+  .compact :deep(.pill-ico){order:-1}
+  .compact :deep(.pill-ico svg){width:15px;height:15px}
+  .compact :deep(.lbl){position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .compact :deep(.dot){width:6px;height:6px}
+}
 </style>
